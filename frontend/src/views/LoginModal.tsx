@@ -64,7 +64,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, mode })
       }
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Authentication failed');
+      if (err.message === 'Failed to fetch') {
+        setError('Cannot connect to CampusShield server. Please ensure the backend is running on port 5000.');
+      } else {
+        setError(err.message || 'Authentication failed');
+      }
     } finally {
       setIsSubmitting(false);
     }

@@ -20,22 +20,25 @@ export function resolveBackendUrl(): string {
     return import.meta.env.VITE_BACKEND_URL;
   }
 
+  // Desktop Electron App (file://)
   if (window.location.protocol === 'file:' || (window as any).campusShieldDesktop?.isElectron) {
     return 'http://localhost:5000';
   }
 
-  if (window.location.hostname && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-    return `http://${window.location.hostname}:5000`;
-  }
-
+  // Capacitor Native Android / iOS APK
   if ((window as any).Capacitor?.isNativePlatform?.()) {
-    return 'http://10.209.142.129:5000';
+    const defaultHost = window.location.hostname || '10.209.142.129';
+    return `http://${defaultHost}:5000`;
   }
 
+  // All Web Browsers & PWAs: Use relative path so Vite proxy forwards to localhost:5000 cleanly
   return '';
 }
 
-const BASE_URL = `${resolveBackendUrl()}/api`;
+export function getApiBaseUrl(): string {
+  const backend = resolveBackendUrl();
+  return backend ? `${backend}/api` : '/api';
+}
 
 function getAuthHeader(): Record<string, string> {
   const token = localStorage.getItem('cs_token');
@@ -49,7 +52,8 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     ...options.headers
   };
 
-  const res = await fetch(`${BASE_URL}${endpoint}`, {
+  const baseUrl = getApiBaseUrl();
+  const res = await fetch(`${baseUrl}${endpoint}`, {
     ...options,
     headers
   });

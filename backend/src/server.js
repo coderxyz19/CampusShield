@@ -29,7 +29,8 @@ const io = initializeSocket(server);
 
 // Middleware
 app.use(cors({
-  origin: '*',
+  origin: true,
+  credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'x-device-id', 'x-device-api-key']
 }));
@@ -75,10 +76,10 @@ async function bootstrap() {
     initDatabase();
     await seedData();
 
-    server.listen(PORT, () => {
+    server.listen(PORT, '0.0.0.0', () => {
       console.log('===========================================================');
       console.log(`🛡️  CAMPUSSHIELD EMERGENCY RESPONSE SERVER`);
-      console.log(`📡 Listening on: http://localhost:${PORT}`);
+      console.log(`📡 Listening on: http://0.0.0.0:${PORT} (All network interfaces)`);
       console.log(`⚡ WebSocket Engine: Socket.IO initialized`);
       console.log(`👥 Pre-seeded Demo Accounts:`);
       console.log(`   - Administrator:  admin@campus.edu    / Admin@123`);
