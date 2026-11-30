@@ -1,0 +1,22 @@
+{
+  "appId": "com.campusshield.security",
+  "productName": "CampusShield Security SOC",
+  "directories": {
+    "output": "../dist-desktop/security",
+    "app": "."
+  },
+  "files": [
+    "main.cjs",
+    "preload.cjs",
+    "package.json",
+    "mode.json",
+    "dist/**/*",
+    "icons/*"
+  ],
+  "win": {
+    "target": ["dir"],
+    "icon": "icons/security-icon-512.png",
+    "sign": null,
+    "signAndEditExecutable": false
+  }
+}

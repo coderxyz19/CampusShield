@@ -1,0 +1,59 @@
+{
+  "id": "campus-shield-security-pwa",
+  "name": "CampusShield Security SOC",
+  "short_name": "CS Security",
+  "description": "Tactical campus emergency command center with live acoustic siren, SOC response radar, and rapid dispatch.",
+  "start_url": "/security",
+  "scope": "/security",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#180404",
+  "theme_color": "#dc2626",
+  "categories": ["security", "utilities", "emergency"],
+  "icons": [
+    {
+      "src": "/icons/security-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/security-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/security-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/security-icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Live Tactical Radar",
+      "short_name": "Live Radar",
+      "url": "/security?tab=live",
+      "icons": [{ "src": "/icons/security-icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Emergency Incident History",
+      "short_name": "History",
+      "url": "/security?tab=history",
+      "icons": [{ "src": "/icons/security-icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Station Drill Simulator",
+      "short_name": "Drill",
+      "url": "/security?tab=drill",
+      "icons": [{ "src": "/icons/security-icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

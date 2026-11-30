@@ -1,0 +1,59 @@
+{
+  "id": "campus-shield-security-pwa",
+  "name": "CampusShield Security SOC",
+  "short_name": "CS Security",
+  "description": "Tactical Security Operations Command (SOC): Live Emergency Acoustic Siren, Incident Radar & Fast Response.",
+  "start_url": "/security",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#180404",
+  "theme_color": "#dc2626",
+  "categories": ["security", "utilities", "emergency"],
+  "icons": [
+    {
+      "src": "/icons/security-apple-touch-icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/security-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/security-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/security-icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/security-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Live Tactical Radar",
+      "short_name": "Live Radar",
+      "url": "/security",
+      "icons": [{ "src": "/icons/security-icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Emergency Incident Queue",
+      "short_name": "Queue",
+      "url": "/security",
+      "icons": [{ "src": "/icons/security-icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

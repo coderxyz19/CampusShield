@@ -1,0 +1,22 @@
+{
+  "appId": "com.campusshield.admin",
+  "productName": "CampusShield Admin Portal",
+  "directories": {
+    "output": "../dist-desktop/admin",
+    "app": "."
+  },
+  "files": [
+    "main.cjs",
+    "preload.cjs",
+    "package.json",
+    "mode.json",
+    "dist/**/*",
+    "icons/*"
+  ],
+  "win": {
+    "target": ["dir"],
+    "icon": "icons/admin-icon-512.png",
+    "sign": null,
+    "signAndEditExecutable": false
+  }
+}

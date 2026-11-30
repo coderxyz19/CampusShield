@@ -1,0 +1,39 @@
+{
+  "id": "campus-shield-hub-pwa",
+  "name": "CampusShield Emergency Response System",
+  "short_name": "CampusShield",
+  "description": "Smart Campus Emergency Panic Button System with multi-role operational dashboards.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#4f46e5",
+  "categories": ["utilities", "security", "safety"],
+  "icons": [
+    {
+      "src": "/icons/campus-shield-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

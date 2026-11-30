@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="stuBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#022c22"/>
+      <stop offset="50%" stop-color="#064e3b"/>
+      <stop offset="100%" stop-color="#042f2e"/>
+    </linearGradient>
+    <linearGradient id="stuShield" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="50%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <linearGradient id="cyanGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+    <linearGradient id="sosRed" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f87171"/>
+      <stop offset="100%" stop-color="#ef4444"/>
+    </linearGradient>
+    <filter id="stuGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="12" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="512" height="512" rx="100" fill="url(#stuBg)"/>
+  <rect width="504" height="504" x="4" y="4" rx="96" fill="none" stroke="#065f46" stroke-width="6"/>
+
+  <!-- Compass / Safety Orbit Circles -->
+  <circle cx="256" cy="250" r="185" fill="none" stroke="#10b981" stroke-width="3" stroke-dasharray="14,14" opacity="0.4"/>
+  <circle cx="256" cy="250" r="130" fill="none" stroke="#38bdf8" stroke-width="2" opacity="0.5"/>
+
+  <!-- Protective Life Shield Body -->
+  <path d="M 256,76 
+           C 375,76 405,116 405,220 
+           C 405,344 312,406 256,446 
+           C 200,406 107,344 107,220 
+           C 107,116 137,76 256,76 Z" 
+        fill="url(#stuShield)" stroke="#6ee7b7" stroke-width="8" filter="url(#stuGlow)"/>
+
+  <!-- Dark Inner Mask -->
+  <path d="M 256,106 
+           C 350,106 375,142 375,225 
+           C 375,324 300,380 256,414 
+           C 212,380 137,324 137,225 
+           C 137,142 162,106 256,106 Z" 
+        fill="#022c22" opacity="0.8"/>
+
+  <!-- Lifesaver Ring / Rescue Halo -->
+  <circle cx="256" cy="245" r="75" fill="none" stroke="url(#cyanGrad)" stroke-width="14" filter="url(#stuGlow)"/>
+  <circle cx="256" cy="245" r="50" fill="#042f2e"/>
+
+  <!-- Glowing SOS Mushroom Button in Center -->
+  <circle cx="256" cy="245" r="38" fill="url(#sosRed)" filter="url(#stuGlow)"/>
+  <text x="256" y="254" font-family="system-ui, -apple-system, sans-serif" font-size="24" font-weight="900" 
+        fill="#ffffff" text-anchor="middle" letter-spacing="1">SOS</text>
+
+  <!-- Protective Reaching Wings / Laurel Leaves -->
+  <path d="M 175,280 C 160,250 170,210 200,195" fill="none" stroke="#6ee7b7" stroke-width="6" stroke-linecap="round"/>
+  <path d="M 337,280 C 352,250 342,210 312,195" fill="none" stroke="#6ee7b7" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- Active Safe Pulse Waves -->
+  <path d="M 200,345 C 220,360 256,365 256,365 C 256,365 292,360 312,345" 
+        fill="none" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Banner Tag: CAMPUS SOS -->
+  <rect x="150" y="420" width="212" height="36" rx="18" fill="#064e3b" stroke="#10b981" stroke-width="3"/>
+  <text x="256" y="445" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="900" 
+        fill="#d1fae5" text-anchor="middle" letter-spacing="3">CAMPUS SOS</text>
+</svg>

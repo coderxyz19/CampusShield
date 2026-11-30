@@ -1,0 +1,59 @@
+{
+  "id": "campus-shield-student-pwa",
+  "name": "CampusShield Student/Faculty SOS",
+  "short_name": "Campus SOS",
+  "description": "Student & Faculty Emergency Safety Hub: 1-Touch SOS Panic Actuator, Incident Reporting & Campus Safe Zones.",
+  "start_url": "/student",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#022c22",
+  "theme_color": "#059669",
+  "categories": ["safety", "health", "lifestyle", "education"],
+  "icons": [
+    {
+      "src": "/icons/student-apple-touch-icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/student-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/student-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/student-icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/student-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "1-Touch Panic Actuator",
+      "short_name": "SOS Panic",
+      "url": "/student",
+      "icons": [{ "src": "/icons/student-icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Emergency Directory",
+      "short_name": "Contacts",
+      "url": "/student",
+      "icons": [{ "src": "/icons/student-icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

@@ -1,0 +1,134 @@
+import React, { useState, useEffect } from 'react';
+import { AuthProvider } from './context/AuthContext';
+import { EmergencyProvider } from './context/EmergencyContext';
+import { useAppRouter } from './config/router';
+import type { AppMode } from './config/appMode';
+import { MODES_CONFIG } from './config/appMode';
+import { Navbar } from './components/Navbar';
+import { EmergencyAlertBanner } from './components/EmergencyAlertBanner';
+import { PwaInstallBanner } from './components/PwaInstallBanner';
+import { HardwareSimulator } from './components/HardwareSimulator';
+import { RoleGuard } from './components/RoleGuard';
+import { AdminDashboard } from './views/AdminDashboard';
+import { SecurityDashboard } from './views/SecurityDashboard';
+import { StudentView } from './views/StudentView';
+import { ModeLandingHub } from './views/ModeLandingHub';
+import { LoginModal } from './views/LoginModal';
+import { ReportIncidentModal } from './components/ReportIncidentModal';
+
+const AppContent: React.FC = () => {
+  const { mode, path, isFixedTarget, switchMode, navigate } = useAppRouter();
+  const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+
+  // Dynamic document title based on active mode
+  useEffect(() => {
+    if (mode === 'admin') {
+      document.title = 'CampusShield – Administrator Console';
+    } else if (mode === 'security') {
+      document.title = 'CampusShield – Security Operations Center (SOC)';
+    } else if (mode === 'student') {
+      document.title = 'CampusShield – Student & Faculty SOS';
+    } else {
+      document.title = 'CampusShield – Campus Emergency Response Suite';
+    }
+  }, [mode]);
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-red-600 selection:text-white">
+      {/* Mode-Specific Navbar */}
+      <Navbar
+        activeMode={mode}
+        onOpenSimulator={() => setIsSimulatorOpen(true)}
+        onOpenLoginModal={() => setIsLoginModalOpen(true)}
+        onOpenReportModal={() => setIsReportModalOpen(true)}
+        onNavigateHome={() => switchMode('all')}
+      />
+
+      {/* Real-time Emergency Alert Banner (Active Across All App Modes) */}
+      <EmergencyAlertBanner />
+
+      {/* In-App PWA Install Banner (Android / Chrome & iOS Safari) */}
+      <PwaInstallBanner mode={mode} />
+
+      {/* Main Content Area: Enforce Role Guard per Mode */}
+      <main className="flex-1">
+        {mode === 'admin' ? (
+          <RoleGuard
+            mode="admin"
+            onOpenLoginModal={() => setIsLoginModalOpen(true)}
+            onSwitchMode={switchMode}
+          >
+            <AdminDashboard />
+          </RoleGuard>
+        ) : mode === 'security' ? (
+          <RoleGuard
+            mode="security"
+            onOpenLoginModal={() => setIsLoginModalOpen(true)}
+            onSwitchMode={switchMode}
+          >
+            <SecurityDashboard />
+          </RoleGuard>
+        ) : mode === 'student' ? (
+          <RoleGuard
+            mode="student"
+            onOpenLoginModal={() => setIsLoginModalOpen(true)}
+            onSwitchMode={switchMode}
+          >
+            <StudentView />
+          </RoleGuard>
+        ) : (
+          /* Landing Hub for 'all' mode / route '/' */
+          <ModeLandingHub
+            onSelectMode={targetMode => switchMode(targetMode)}
+            onOpenSimulator={() => setIsSimulatorOpen(true)}
+          />
+        )}
+      </main>
+
+      {/* Floating Bottom Quick Panic Test Button for Demo convenience */}
+      <div className="fixed bottom-4 right-4 z-30">
+        <button
+          onClick={() => setIsSimulatorOpen(true)}
+          className="p-3.5 rounded-full bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 text-white shadow-2xl shadow-red-900/60 border-2 border-red-400/60 flex items-center space-x-2 font-black text-xs uppercase tracking-wider transform hover:scale-105 active:scale-95 transition-all"
+          title="Open Virtual Panic Button Hardware Box"
+        >
+          <span className="w-2.5 h-2.5 rounded-full bg-yellow-300 animate-ping" />
+          <span className="hidden sm:inline">TEST HARDWARE PANIC BUTTON</span>
+          <span className="sm:hidden">PANIC BOX</span>
+        </button>
+      </div>
+
+      {/* Virtual IoT Panic Button Box Modal */}
+      <HardwareSimulator
+        isOpen={isSimulatorOpen}
+        onClose={() => setIsSimulatorOpen(false)}
+        defaultDeviceId="PB002"
+      />
+
+      {/* Sign In / Sign Up Modal */}
+      <LoginModal
+        isOpen={isLoginModalOpen}
+        onClose={() => setIsLoginModalOpen(false)}
+        mode={mode}
+      />
+
+      {/* Student SOS Incident Report Modal */}
+      <ReportIncidentModal
+        isOpen={isReportModalOpen}
+        onClose={() => setIsReportModalOpen(false)}
+      />
+    </div>
+  );
+};
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <EmergencyProvider>
+        <AppContent />
+      </EmergencyProvider>
+    </AuthProvider>
+  );
+}

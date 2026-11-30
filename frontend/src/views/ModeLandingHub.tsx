@@ -1,0 +1,248 @@
+import React from 'react';
+import {
+  ShieldAlert,
+  Shield,
+  Siren,
+  HeartHandshake,
+  ArrowRight,
+  Terminal,
+  Activity,
+  Cpu,
+  MapPin,
+  Lock,
+  Radio,
+  ExternalLink
+} from 'lucide-react';
+import { useEmergency } from '../context/EmergencyContext';
+import type { AppMode } from '../config/appMode';
+import { MODES_CONFIG } from '../config/appMode';
+
+interface ModeLandingHubProps {
+  onSelectMode: (mode: AppMode) => void;
+  onOpenSimulator: () => void;
+}
+
+export const ModeLandingHub: React.FC<ModeLandingHubProps> = ({
+  onSelectMode,
+  onOpenSimulator
+}) => {
+  const { allDevices, activeIncidents, socketConnected } = useEmergency();
+
+  const activeEmergencies = activeIncidents.filter(i =>
+    ['ACTIVE', 'ACKNOWLEDGED', 'RESPONDING'].includes(i.status)
+  );
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
+      {/* Hero Banner */}
+      <div className="text-center space-y-4 max-w-3xl mx-auto">
+        <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-slate-900 border border-slate-700 text-xs font-mono text-slate-300">
+          <Activity className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
+          <span>MULTI-MODE CAMPUS EMERGENCY ARCHITECTURE</span>
+        </div>
+
+        <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white">
+          CampusShield Response Suite
+        </h1>
+
+        <p className="text-sm sm:text-base text-slate-400 leading-relaxed">
+          Select an application mode below to launch the dedicated portal with its specific landing route,
+          navigation, and role-based access guard. All modes share the unified real-time backend and database.
+        </p>
+
+        {/* Live System Status Strip */}
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2 text-xs font-mono text-slate-400">
+          <span className="flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-slate-900 border border-slate-800">
+            <Radio className={`w-3.5 h-3.5 ${socketConnected ? 'text-emerald-400 animate-pulse' : 'text-amber-400'}`} />
+            <span>WebSocket: {socketConnected ? 'ONLINE' : 'CONNECTING'}</span>
+          </span>
+          <span className="flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-slate-900 border border-slate-800">
+            <Cpu className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Stations: {allDevices.length} Registered</span>
+          </span>
+          <span className={`flex items-center space-x-1.5 px-3 py-1 rounded-xl border ${
+            activeEmergencies.length > 0
+              ? 'bg-red-950/60 border-red-800 text-red-300 animate-pulse'
+              : 'bg-slate-900 border-slate-800 text-slate-300'
+          }`}>
+            <span>Emergencies: {activeEmergencies.length} Active</span>
+          </span>
+        </div>
+      </div>
+
+      {/* THREE SEPARATE APP MODES GRID */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {/* MODE 1: ADMIN */}
+        <div className="bg-slate-900/90 border-2 border-indigo-900/60 hover:border-indigo-500 rounded-3xl p-6 shadow-2xl flex flex-col justify-between transition-all hover:scale-[1.02] group relative overflow-hidden">
+          <div className="absolute top-0 right-0 p-4">
+            <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/40">
+              ROUTE: /admin
+            </span>
+          </div>
+
+          <div className="space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-700 to-purple-800 flex items-center justify-center shadow-lg shadow-indigo-950/80 border border-indigo-400/40 text-white">
+              <ShieldAlert className="w-7 h-7" />
+            </div>
+
+            <div>
+              <span className="text-xs font-mono font-bold text-indigo-400 uppercase tracking-widest">
+                Target: Administrators
+              </span>
+              <h2 className="text-xl font-black text-white mt-1 group-hover:text-indigo-300 transition-colors">
+                Administrator Portal
+              </h2>
+              <p className="text-xs text-slate-400 mt-2 leading-relaxed">
+                Centralized campus security operations: register physical panic buttons, set GPS map coordinates,
+                access AES-256 encrypted recordings vault, review audit logs, and export incident CSVs.
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/80 text-xs space-y-1.5 text-slate-300 font-mono">
+              <div className="text-[11px] text-slate-500 uppercase tracking-wider font-bold">Access & Role Guard</div>
+              <div>Allowed: <span className="text-indigo-400 font-bold">role: 'admin'</span></div>
+              <div>Demo Account: <span className="text-slate-200">admin@campus.edu</span></div>
+              <div>Identity: <span className="text-slate-200">Dr. Robert Hayes (ADM-001)</span></div>
+            </div>
+          </div>
+
+          <div className="pt-6">
+            <button
+              onClick={() => onSelectMode('admin')}
+              className="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black tracking-wide shadow-lg shadow-indigo-950/80 flex items-center justify-center space-x-2 transition-all"
+            >
+              <span>Launch Administrator Mode</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* MODE 2: SECURITY */}
+        <div className="bg-slate-900/90 border-2 border-red-900/60 hover:border-red-500 rounded-3xl p-6 shadow-2xl flex flex-col justify-between transition-all hover:scale-[1.02] group relative overflow-hidden">
+          <div className="absolute top-0 right-0 p-4">
+            <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/40">
+              ROUTE: /security
+            </span>
+          </div>
+
+          <div className="space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-red-600 to-rose-700 flex items-center justify-center shadow-lg shadow-red-950/80 border border-red-400/40 text-white">
+              <Siren className="w-7 h-7 animate-pulse" />
+            </div>
+
+            <div>
+              <span className="text-xs font-mono font-bold text-red-400 uppercase tracking-widest">
+                Target: Security / Dispatch
+              </span>
+              <h2 className="text-xl font-black text-white mt-1 group-hover:text-red-300 transition-colors">
+                SOC Command Center
+              </h2>
+              <p className="text-xs text-slate-400 mt-2 leading-relaxed">
+                High-urgency response console for patrol units and dispatchers: acoustic siren alerts, live incident
+                stopwatch timer, response stepper (Active &rarr; Responding &rarr; Resolved), and tactical radar.
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/80 text-xs space-y-1.5 text-slate-300 font-mono">
+              <div className="text-[11px] text-slate-500 uppercase tracking-wider font-bold">Access & Role Guard</div>
+              <div>Allowed: <span className="text-red-400 font-bold">role: 'security', 'admin'</span></div>
+              <div>Demo Account: <span className="text-slate-200">security@campus.edu</span></div>
+              <div>Identity: <span className="text-slate-200">Officer Marcus Vance (SEC-101)</span></div>
+            </div>
+          </div>
+
+          <div className="pt-6">
+            <button
+              onClick={() => onSelectMode('security')}
+              className="w-full py-3.5 rounded-2xl bg-red-600 hover:bg-red-500 text-white text-xs font-black tracking-wide shadow-lg shadow-red-950/80 flex items-center justify-center space-x-2 transition-all"
+            >
+              <span>Launch SOC Security Mode</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* MODE 3: STUDENT / FACULTY */}
+        <div className="bg-slate-900/90 border-2 border-emerald-900/60 hover:border-emerald-500 rounded-3xl p-6 shadow-2xl flex flex-col justify-between transition-all hover:scale-[1.02] group relative overflow-hidden">
+          <div className="absolute top-0 right-0 p-4">
+            <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+              ROUTE: /student
+            </span>
+          </div>
+
+          <div className="space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-600 via-teal-700 to-slate-900 flex items-center justify-center shadow-lg shadow-emerald-950/80 border border-emerald-400/40 text-emerald-300">
+              <Shield className="w-7 h-7" />
+            </div>
+
+            <div>
+              <span className="text-xs font-mono font-bold text-emerald-400 uppercase tracking-widest">
+                Target: Students & Staff
+              </span>
+              <h2 className="text-xl font-black text-white mt-1 group-hover:text-emerald-300 transition-colors">
+                Student & Faculty SOS
+              </h2>
+              <p className="text-xs text-slate-400 mt-2 leading-relaxed">
+                Mobile-first personal safety companion: 1-touch emergency SOS trigger, harassment/ragging/threat
+                reporting, safe confirmation acknowledgements, emergency contacts directory, and safety SOPs.
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/80 text-xs space-y-1.5 text-slate-300 font-mono">
+              <div className="text-[11px] text-slate-500 uppercase tracking-wider font-bold">Access & Role Guard</div>
+              <div>Allowed: <span className="text-emerald-400 font-bold">role: 'student', 'faculty'</span></div>
+              <div>Demo Account: <span className="text-slate-200">student@campus.edu</span></div>
+              <div>Identity: <span className="text-slate-200">Priya Patel (STU-2024-512)</span></div>
+            </div>
+          </div>
+
+          <div className="pt-6">
+            <button
+              onClick={() => onSelectMode('student')}
+              className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black tracking-wide shadow-lg shadow-emerald-950/80 flex items-center justify-center space-x-2 transition-all"
+            >
+              <span>Launch Student SOS Mode</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Hardware Simulator & Standalone Build Instructions Banner */}
+      <div className="p-6 rounded-3xl bg-slate-900/60 border border-slate-800 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div className="flex items-start space-x-3">
+            <div className="p-2.5 rounded-2xl bg-red-600/20 border border-red-500/40 text-red-400 shrink-0">
+              <Cpu className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-white">Virtual Hardware Panic Station Box (IoT Emulator)</h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Simulate a physical button press on PB001–PB006 with Web Audio alarm siren, strobe, OLED display, and
+                offline buffer.
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={onOpenSimulator}
+            className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold shadow-lg shadow-red-950/60 flex items-center space-x-2 shrink-0 self-start md:self-auto"
+          >
+            <Cpu className="w-4 h-4" />
+            <span>Open Virtual Hardware Box</span>
+          </button>
+        </div>
+
+        {/* CLI instructions */}
+        <div className="pt-3 border-t border-slate-800/80 text-xs font-mono text-slate-400 flex flex-wrap items-center justify-between gap-2">
+          <span>Run individual build targets:</span>
+          <div className="flex flex-wrap gap-2 text-[11px]">
+            <code className="px-2 py-0.5 rounded bg-slate-950 text-indigo-300 border border-indigo-900/40">npm run dev:admin</code>
+            <code className="px-2 py-0.5 rounded bg-slate-950 text-red-300 border border-red-900/40">npm run dev:security</code>
+            <code className="px-2 py-0.5 rounded bg-slate-950 text-emerald-300 border border-emerald-900/40">npm run dev:student</code>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

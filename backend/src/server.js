@@ -1,0 +1,95 @@
+import express from 'express';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import cors from 'cors';
+import dotenv from 'dotenv';
+
+import { initDatabase } from './database/db.js';
+import { seedData } from './seed.js';
+import { initializeSocket } from './socket/index.js';
+
+import authRouter from './routes/auth.js';
+import devicesRouter from './routes/devices.js';
+import incidentsRouter from './routes/incidents.js';
+import recordingsRouter from './routes/recordings.js';
+import usersRouter from './routes/users.js';
+import campusRouter from './routes/campus.js';
+
+dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+const server = http.createServer(app);
+
+// Initialize Socket.IO
+const io = initializeSocket(server);
+
+// Middleware
+app.use(cors({
+  origin: '*',
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-device-id', 'x-device-api-key']
+}));
+
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Serve static recordings and files
+const uploadsPath = path.resolve(__dirname, '../uploads');
+app.use('/uploads', express.static(uploadsPath));
+
+// API Routes
+app.use('/api/auth', authRouter);
+app.use('/api/devices', devicesRouter);
+app.use('/api/incidents', incidentsRouter);
+app.use('/api/recordings', recordingsRouter);
+app.use('/api/users', usersRouter);
+app.use('/api/campus', campusRouter);
+
+// Health Check
+app.get('/api/health', (req, res) => {
+  res.json({
+    status: 'ONLINE',
+    service: 'CampusShield Smart Emergency Response Backend',
+    version: '2.4.0',
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Error handling middleware
+app.use((err, req, res, next) => {
+  console.error('[Error Handler]', err);
+  res.status(err.status || 500).json({
+    error: err.message || 'Internal server error occurred.'
+  });
+});
+
+// Start Server
+const PORT = process.env.PORT || 5000;
+
+async function bootstrap() {
+  try {
+    initDatabase();
+    await seedData();
+
+    server.listen(PORT, () => {
+      console.log('===========================================================');
+      console.log(`🛡️  CAMPUSSHIELD EMERGENCY RESPONSE SERVER`);
+      console.log(`📡 Listening on: http://localhost:${PORT}`);
+      console.log(`⚡ WebSocket Engine: Socket.IO initialized`);
+      console.log(`👥 Pre-seeded Demo Accounts:`);
+      console.log(`   - Administrator:  admin@campus.edu    / Admin@123`);
+      console.log(`   - Campus Security: security@campus.edu / Security@123`);
+      console.log(`   - Student/Faculty: student@campus.edu  / Campus@123`);
+      console.log('===========================================================');
+    });
+  } catch (err) {
+    console.error('Fatal initialization error:', err);
+    process.exit(1);
+  }
+}
+
+bootstrap();

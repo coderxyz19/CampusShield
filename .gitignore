@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.tmp/
+*.db
+*.log
+.DS_Store
+.env
+
+dist-desktop/
+

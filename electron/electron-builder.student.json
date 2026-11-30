@@ -1,0 +1,22 @@
+{
+  "appId": "com.campusshield.student",
+  "productName": "CampusShield Student SOS",
+  "directories": {
+    "output": "../dist-desktop/student",
+    "app": "."
+  },
+  "files": [
+    "main.cjs",
+    "preload.cjs",
+    "package.json",
+    "mode.json",
+    "dist/**/*",
+    "icons/*"
+  ],
+  "win": {
+    "target": ["dir"],
+    "icon": "icons/student-icon-512.png",
+    "sign": null,
+    "signAndEditExecutable": false
+  }
+}

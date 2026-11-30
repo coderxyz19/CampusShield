@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <!-- iOS Safari & Chrome Mobile Fullscreen PWA Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="format-detection" content="telephone=no" />
+
+    <!-- Synchronous pre-render Dynamic PWA Manifest & Apple Touch Icon Switcher -->
+    <script>
+      (function() {
+        var p = window.location.pathname.toLowerCase();
+        var search = window.location.search.toLowerCase();
+        var hash = window.location.hash.toLowerCase();
+
+        var mode = 'all';
+        if (p.indexOf('/admin') !== -1 || search.indexOf('mode=admin') !== -1 || hash.indexOf('admin') !== -1) {
+          mode = 'admin';
+        } else if (p.indexOf('/security') !== -1 || search.indexOf('mode=security') !== -1 || hash.indexOf('security') !== -1) {
+          mode = 'security';
+        } else if (p.indexOf('/student') !== -1 || search.indexOf('mode=student') !== -1 || hash.indexOf('student') !== -1) {
+          mode = 'student';
+        }
+
+        var manifests = {
+          admin: '/manifest-admin.json',
+          security: '/manifest-security.json',
+          student: '/manifest-student.json',
+          all: '/manifest.json'
+        };
+
+        var touchIcons = {
+          admin: '/icons/admin-apple-touch-icon-180.png',
+          security: '/icons/security-apple-touch-icon-180.png',
+          student: '/icons/student-apple-touch-icon-180.png',
+          all: '/icons/apple-touch-icon-180.png'
+        };
+
+        var colors = {
+          admin: '#4f46e5',
+          security: '#dc2626',
+          student: '#059669',
+          all: '#0f172a'
+        };
+
+        var titles = {
+          admin: 'CS Admin',
+          security: 'CS Security',
+          student: 'Campus SOS',
+          all: 'CampusShield'
+        };
+
+        // Inject dynamic manifest
+        var manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        manifestLink.href = manifests[mode];
+        document.head.appendChild(manifestLink);
+
+        // Inject dynamic Apple touch icon
+        var touchIconLink = document.createElement('link');
+        touchIconLink.rel = 'apple-touch-icon';
+        touchIconLink.sizes = '180x180';
+        touchIconLink.href = touchIcons[mode];
+        document.head.appendChild(touchIconLink);
+
+        // Theme color
+        var themeColorMeta = document.createElement('meta');
+        themeColorMeta.name = 'theme-color';
+        themeColorMeta.content = colors[mode];
+        document.head.appendChild(themeColorMeta);
+
+        // Apple title
+        var appleTitleMeta = document.createElement('meta');
+        appleTitleMeta.name = 'apple-mobile-web-app-title';
+        appleTitleMeta.content = titles[mode];
+        document.head.appendChild(appleTitleMeta);
+      })();
+    </script>
+    <title>CampusShield</title>
+  </head>
+  <body class="bg-slate-950 text-slate-100 antialiased selection:bg-red-600 selection:text-white">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

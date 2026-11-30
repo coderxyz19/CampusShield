@@ -1,0 +1,19 @@
+{
+  "name": "campus-shield-desktop",
+  "version": "1.0.0",
+  "description": "CampusShield Multi-Role Standalone Desktop Applications",
+  "author": "CampusShield Architecture Team",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "start:admin": "electron . --mode=admin",
+    "start:security": "electron . --mode=security",
+    "start:student": "electron . --mode=student"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  }
+}
