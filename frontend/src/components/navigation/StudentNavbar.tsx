@@ -6,12 +6,12 @@ import {
   ChevronDown,
   LayoutGrid,
   Bell,
-  HeartHandshake
+  HeartHandshake,
+  Server
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useEmergency } from '../../context/EmergencyContext';
 import { isFixedBuildTarget } from '../../config/appMode';
-import { isStandaloneMode } from '../../services/api';
 
 interface StudentNavbarProps {
   onOpenReportModal: () => void;
@@ -27,7 +27,7 @@ export const StudentNavbar: React.FC<StudentNavbarProps> = ({
   onNavigateHome
 }) => {
   const { user, logout } = useAuth();
-  const { activeIncidents, notificationHistory, socketConnected } = useEmergency();
+  const { activeIncidents, notificationHistory, socketConnected, isStandalone } = useEmergency();
 
   const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
@@ -86,15 +86,17 @@ export const StudentNavbar: React.FC<StudentNavbarProps> = ({
         )}
 
         {/* Right Action Icons */}
-        <div className="flex items-center space-x-2.5 sm:space-x-3">
-          {!socketConnected && isStandaloneMode() && onOpenServerModal && (
+        <div className="flex items-center space-x-2 sm:space-x-3">
+          {!socketConnected && onOpenServerModal && (
             <button
               type="button"
               onClick={onOpenServerModal}
-              className="hidden sm:inline-flex px-2.5 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900/70 border border-amber-700/70 text-amber-300 text-[11px] font-mono font-bold"
+              className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900/70 border border-amber-600/80 text-amber-300 text-[11px] font-mono font-bold"
               title="Connect to shared server so Security & Admin receive your SOS alerts"
             >
-              LOCAL ONLY • SYNC SERVER
+              <Server className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">{isStandalone ? 'LOCAL ONLY • SYNC SERVER' : 'SYNC SERVER'}</span>
+              <span className="md:hidden">SYNC</span>
             </button>
           )}
           {/* Quick SOS Trigger Button */}
@@ -188,6 +190,18 @@ export const StudentNavbar: React.FC<StudentNavbarProps> = ({
                     </div>
 
                     <div className="pt-2 space-y-1">
+                      {onOpenServerModal && (
+                        <button
+                          onClick={() => {
+                            setShowUserDropdown(false);
+                            onOpenServerModal();
+                          }}
+                          className="w-full text-left px-3 py-2 text-xs rounded hover:bg-slate-800 text-amber-300 flex items-center space-x-2"
+                        >
+                          <Server className="w-3.5 h-3.5" />
+                          <span>Shared Server Sync</span>
+                        </button>
+                      )}
                       <button
                         onClick={() => {
                           setShowUserDropdown(false);

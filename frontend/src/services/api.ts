@@ -13,6 +13,26 @@ import { localFallbackApi } from './localFallback';
 
 let standaloneMode: boolean | null = null;
 let probePromise: Promise<boolean> | null = null;
+const standaloneListeners = new Set<(val: boolean) => void>();
+
+function setStandaloneState(val: boolean) {
+  standaloneMode = val;
+  standaloneListeners.forEach(fn => {
+    try {
+      fn(val);
+    } catch {}
+  });
+}
+
+export function subscribeStandaloneMode(listener: (val: boolean) => void): () => void {
+  standaloneListeners.add(listener);
+  if (standaloneMode !== null) {
+    listener(standaloneMode);
+  }
+  return () => {
+    standaloneListeners.delete(listener);
+  };
+}
 
 function isLocalhostHost(): boolean {
   if (typeof window === 'undefined') return true;
@@ -117,7 +137,7 @@ export async function ensureBackendOrStandalone(): Promise<boolean> {
     Boolean(localStorage.getItem('cs_backend_url') || import.meta.env.VITE_BACKEND_URL);
 
   if (isLocalhostHost() || hasExplicitBackend) {
-    standaloneMode = false;
+    setStandaloneState(false);
     return false;
   }
 
@@ -131,14 +151,14 @@ export async function ensureBackendOrStandalone(): Promise<boolean> {
         if (res.ok && contentType.includes('application/json')) {
           const data = await res.json();
           if (data?.status === 'ONLINE') {
-            standaloneMode = false;
+            setStandaloneState(false);
             return false;
           }
         }
       } catch {
         // No backend reachable on static host
       }
-      standaloneMode = true;
+      setStandaloneState(true);
       return true;
     })();
   }

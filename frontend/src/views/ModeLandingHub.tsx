@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { useEmergency } from '../context/EmergencyContext';
 import { useAuth } from '../context/AuthContext';
-import { isStandaloneMode } from '../services/api';
 import { getModeForRole, type AppMode } from '../config/appMode';
 
 interface ModeLandingHubProps {
@@ -27,9 +26,9 @@ export const ModeLandingHub: React.FC<ModeLandingHubProps> = ({
   onOpenSimulator,
   onOpenLoginModal
 }) => {
-  const { allDevices, activeIncidents, socketConnected } = useEmergency();
+  const { allDevices, activeIncidents, socketConnected, isStandalone } = useEmergency();
   const { user, logout } = useAuth();
-  const standalone = isStandaloneMode();
+  const standalone = isStandalone;
   const allowedRoleMode = user ? getModeForRole(user.role) : null;
 
   const activeEmergencies = activeIncidents.filter(i =>

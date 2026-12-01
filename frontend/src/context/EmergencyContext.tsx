@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import type { Incident, PanicButtonDevice, EmergencyAlertPayload } from '../types';
-import { api, resolveBackendUrl, ensureBackendOrStandalone } from '../services/api';
+import { api, resolveBackendUrl, ensureBackendOrStandalone, subscribeStandaloneMode, isStandaloneMode } from '../services/api';
 import {
   startEmergencySiren,
   stopEmergencySiren,
@@ -32,6 +32,7 @@ interface EmergencyContextType {
   toggleMute: () => void;
   playBuzzerSound: () => void;
   socketConnected: boolean;
+  isStandalone: boolean;
 }
 
 const EmergencyContext = createContext<EmergencyContextType | undefined>(undefined);
@@ -76,6 +77,13 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [isAudioMutedState, setIsAudioMutedState] = useState<boolean>(isMuted());
   const [notificationHistory, setNotificationHistory] = useState<EmergencyAlertPayload[]>([]);
   const [socketConnected, setSocketConnected] = useState<boolean>(false);
+  const [isStandalone, setIsStandalone] = useState<boolean>(isStandaloneMode());
+
+  useEffect(() => {
+    const unsub = subscribeStandaloneMode(setIsStandalone);
+    ensureBackendOrStandalone().then(setIsStandalone);
+    return unsub;
+  }, []);
 
   const dismissedBannerIdsRef = useRef<Set<string>>(new Set());
   const notifiedIncidentIdsRef = useRef<Set<string>>(new Set());
@@ -431,7 +439,8 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         toggleSirenAudio,
         toggleMute,
         playBuzzerSound,
-        socketConnected
+        socketConnected,
+        isStandalone
       }}
     >
       {children}

@@ -11,12 +11,12 @@ import {
   ChevronDown,
   LayoutGrid,
   AlertTriangle,
-  Siren
+  Siren,
+  Server
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useEmergency } from '../../context/EmergencyContext';
 import { isFixedBuildTarget } from '../../config/appMode';
-import { isStandaloneMode } from '../../services/api';
 
 interface SecurityNavbarProps {
   onOpenSimulator: () => void;
@@ -35,6 +35,7 @@ export const SecurityNavbar: React.FC<SecurityNavbarProps> = ({
   const {
     activeIncidents,
     socketConnected,
+    isStandalone,
     isAudioMutedState,
     toggleMute,
     isSirenPlaying,
@@ -89,23 +90,6 @@ export const SecurityNavbar: React.FC<SecurityNavbarProps> = ({
             <span>RADIO CH-3 (TACTICAL QRT)</span>
           </div>
 
-          <button
-            type="button"
-            onClick={onOpenServerModal}
-            className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full border transition-colors ${
-              socketConnected
-                ? 'bg-emerald-950/40 border-emerald-800/60 text-emerald-400'
-                : isStandaloneMode()
-                ? 'bg-amber-950/50 border-amber-700/70 text-amber-300 hover:bg-amber-950/80'
-                : 'bg-amber-950/40 border-amber-800/60 text-amber-400'
-            }`}
-            title="Click to configure shared backend server URL for cross-device sync"
-          >
-            <span className="text-[11px] font-mono">
-              {socketConnected ? 'LIVE SOC FEED' : isStandaloneMode() ? 'LOCAL ONLY (SYNC SERVER)' : 'RECONNECTING'}
-            </span>
-          </button>
-
           {!isFixed && !user && onNavigateHome && (
             <button
               onClick={onNavigateHome}
@@ -119,7 +103,24 @@ export const SecurityNavbar: React.FC<SecurityNavbarProps> = ({
         </div>
 
         {/* Right Action Icons */}
-        <div className="flex items-center space-x-3">
+        <div className="flex items-center space-x-2 sm:space-x-3">
+          {/* Always-visible Shared Server Sync Pill */}
+          <button
+            type="button"
+            onClick={onOpenServerModal}
+            className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-mono font-bold transition-colors ${
+              socketConnected
+                ? 'bg-emerald-950/50 border-emerald-700/70 text-emerald-300 hover:bg-emerald-950'
+                : 'bg-amber-950/60 border-amber-600/80 text-amber-300 hover:bg-amber-900/70'
+            }`}
+            title="Connect shared backend server URL to sync alerts across Mobile, Security, and Admin"
+          >
+            <Radio className={`w-3.5 h-3.5 ${socketConnected ? 'animate-pulse text-emerald-400' : 'text-amber-400'}`} />
+            <span className="hidden md:inline">
+              {socketConnected ? 'LIVE SOC' : isStandalone ? 'LOCAL ONLY • SYNC SERVER' : 'SYNC SERVER'}
+            </span>
+            <span className="md:hidden">{socketConnected ? 'LIVE' : 'SYNC'}</span>
+          </button>
           {/* Audio Siren Mute / Unmute Button */}
           <button
             onClick={toggleMute}
@@ -227,6 +228,18 @@ export const SecurityNavbar: React.FC<SecurityNavbarProps> = ({
                     </div>
 
                     <div className="pt-2 space-y-1">
+                      {onOpenServerModal && (
+                        <button
+                          onClick={() => {
+                            setShowUserDropdown(false);
+                            onOpenServerModal();
+                          }}
+                          className="w-full text-left px-3 py-2 text-xs rounded hover:bg-slate-800 text-amber-300 flex items-center space-x-2"
+                        >
+                          <Server className="w-3.5 h-3.5" />
+                          <span>Shared Server Sync</span>
+                        </button>
+                      )}
                       <button
                         onClick={() => {
                           setShowUserDropdown(false);
