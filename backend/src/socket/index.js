@@ -58,21 +58,21 @@ export function initializeSocket(httpServer) {
 
   // Background Device Watchdog (Heartbeat Monitor)
   // Check every 30 seconds for devices that haven't sent a heartbeat in 3 minutes
-  setInterval(() => {
+  setInterval(async () => {
     try {
       const offlineThresholdSeconds = 180; // 3 minutes
-      // SQLite datetime diff
-      const potentiallyOffline = db.all(
+      const cutoffIso = new Date(Date.now() - offlineThresholdSeconds * 1000).toISOString();
+      const potentiallyOffline = await db.all(
         `SELECT id, name, location_name, last_heartbeat, status
          FROM devices
          WHERE status = 'OPERATIONAL'
-           AND (strftime('%s', 'now') - strftime('%s', last_heartbeat)) > ?`,
-        [offlineThresholdSeconds]
+           AND last_heartbeat < ?`,
+        [cutoffIso]
       );
 
       if (potentiallyOffline && potentiallyOffline.length > 0) {
         for (const dev of potentiallyOffline) {
-          db.run("UPDATE devices SET status = 'OFFLINE' WHERE id = ?", [dev.id]);
+          await db.run("UPDATE devices SET status = 'OFFLINE' WHERE id = ?", [dev.id]);
           console.warn(`[Watchdog] Device ${dev.id} marked OFFLINE due to missed heartbeats.`);
 
           io.to('role:admin').emit('device:offline_alert', {

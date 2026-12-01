@@ -9,14 +9,14 @@ export async function triggerPanic(deviceId, options = {}) {
   const { isSimulated = false, triggerSource = 'PHYSICAL_BUTTON', reportedByUserId = null, customNotes = null } = options;
 
   // 1. Retrieve registered device
-  const device = db.get('SELECT * FROM devices WHERE id = ?', [deviceId]);
+  const device = await db.get('SELECT * FROM devices WHERE id = ?', [deviceId]);
   if (!device) {
     throw new Error(`Device '${deviceId}' is not registered on campus.`);
   }
 
   // 2. Duplicate Alert Handling:
   // Check if there is already an active emergency for this device within the last 10 minutes
-  const existingActive = db.get(
+  const existingActive = await db.get(
     `SELECT * FROM incidents
      WHERE device_id = ? AND status IN ('ACTIVE', 'ACKNOWLEDGED', 'RESPONDING')
      ORDER BY activated_at DESC LIMIT 1`,
@@ -26,7 +26,7 @@ export async function triggerPanic(deviceId, options = {}) {
   if (existingActive) {
     console.log(`[HardwareService] Duplicate trigger detected for device ${deviceId} (Incident ${existingActive.id} is already in progress).`);
     // Re-ensure buzzer is active
-    db.run('UPDATE devices SET buzzer_active = 1, camera_active = 1, status = ? WHERE id = ?', ['TRIGGERED', deviceId]);
+    await db.run('UPDATE devices SET buzzer_active = ?, camera_active = ?, status = ? WHERE id = ?', [true, true, 'TRIGGERED', deviceId]);
     const io = getSocketIO();
     if (io) {
       io.emit('device:buzzer_state', { deviceId, buzzerActive: true, isRepeatPress: true, incidentId: existingActive.id });
@@ -45,7 +45,7 @@ export async function triggerPanic(deviceId, options = {}) {
 
   // 4. Create Incident Record
   const now = new Date().toISOString();
-  db.run(
+  await db.run(
     `INSERT INTO incidents (
       id, device_id, reported_by_user_id, incident_type, status, severity,
       location_name, building, floor, zone, latitude, longitude,
@@ -64,26 +64,26 @@ export async function triggerPanic(deviceId, options = {}) {
       device.zone,
       device.latitude,
       device.longitude,
-      isSimulated ? 1 : 0,
+      Boolean(isSimulated),
       customNotes || (isSimulated ? 'Simulated panic button test trigger from dashboard.' : `Physical emergency panic button pressed at ${device.location_name}.`),
-      1, // buzzer sounded
-      1, // camera recorded
+      true,
+      true,
       now
     ]
   );
 
   // 5. Update Device State
-  db.run(
+  await db.run(
     `UPDATE devices
-     SET buzzer_active = 1, camera_active = 1, status = 'TRIGGERED', last_heartbeat = ?
+     SET buzzer_active = ?, camera_active = ?, status = 'TRIGGERED', last_heartbeat = ?
      WHERE id = ?`,
-    [now, deviceId]
+    [true, true, now, deviceId]
   );
 
   // 6. Automatically provision recording session
   const recordingId = `REC-${incidentId.replace('INC-', '')}`;
   const mockVideoPath = `/uploads/recordings/${incidentId.toLowerCase()}_camera.mp4`;
-  db.run(
+  await db.run(
     `INSERT INTO recordings (
       id, incident_id, device_id, media_type, file_path, file_size_bytes, duration_seconds,
       encryption_status, retention_days, expires_at, created_at
@@ -104,7 +104,7 @@ export async function triggerPanic(deviceId, options = {}) {
   );
 
   // 7. Audit Log
-  db.run(
+  await db.run(
     `INSERT INTO audit_logs (user_id, user_name, user_role, action, target_id, details, ip_address)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [
@@ -119,7 +119,7 @@ export async function triggerPanic(deviceId, options = {}) {
   );
 
   // 8. Fetch the full created incident
-  const createdIncident = db.get('SELECT * FROM incidents WHERE id = ?', [incidentId]);
+  const createdIncident = await db.get('SELECT * FROM incidents WHERE id = ?', [incidentId]);
 
   // 9. Dispatch Real-time Emergency Notifications
   const { formattedAlert } = dispatchEmergencyAlert(createdIncident, device);
@@ -143,11 +143,11 @@ export async function triggerPanic(deviceId, options = {}) {
 /**
  * Record ESP32 Device Heartbeat
  */
-export function recordHeartbeat(deviceId, stats = {}) {
+export async function recordHeartbeat(deviceId, stats = {}) {
   const { batteryLevel, signalStrength, ipAddress, firmwareVersion } = stats;
   const now = new Date().toISOString();
 
-  const device = db.get('SELECT * FROM devices WHERE id = ?', [deviceId]);
+  const device = await db.get('SELECT * FROM devices WHERE id = ?', [deviceId]);
   if (!device) {
     return null;
   }
@@ -155,7 +155,7 @@ export function recordHeartbeat(deviceId, stats = {}) {
   // If status was OFFLINE, bring it back to OPERATIONAL (or keep TRIGGERED if emergency is active)
   const currentStatus = device.status === 'TRIGGERED' ? 'TRIGGERED' : 'OPERATIONAL';
 
-  db.run(
+  await db.run(
     `UPDATE devices
      SET last_heartbeat = ?,
          status = ?,
@@ -164,10 +164,10 @@ export function recordHeartbeat(deviceId, stats = {}) {
          ip_address = COALESCE(?, ip_address),
          firmware_version = COALESCE(?, firmware_version)
      WHERE id = ?`,
-    [now, currentStatus, batteryLevel, signalStrength, ipAddress, firmwareVersion, deviceId]
+    [now, currentStatus, batteryLevel ?? null, signalStrength ?? null, ipAddress ?? null, firmwareVersion ?? null, deviceId]
   );
 
-  const updatedDevice = db.get('SELECT * FROM devices WHERE id = ?', [deviceId]);
+  const updatedDevice = await db.get('SELECT * FROM devices WHERE id = ?', [deviceId]);
 
   const io = getSocketIO();
   if (io) {
@@ -187,8 +187,8 @@ export function recordHeartbeat(deviceId, stats = {}) {
 /**
  * Control Buzzer (Mute / Test remotely from Admin dashboard)
  */
-export function setBuzzerState(deviceId, active) {
-  db.run('UPDATE devices SET buzzer_active = ? WHERE id = ?', [active ? 1 : 0, deviceId]);
+export async function setBuzzerState(deviceId, active) {
+  await db.run('UPDATE devices SET buzzer_active = ? WHERE id = ?', [Boolean(active), deviceId]);
   const io = getSocketIO();
   if (io) {
     io.emit('device:buzzer_state', { deviceId, buzzerActive: Boolean(active) });

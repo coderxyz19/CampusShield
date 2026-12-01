@@ -10,7 +10,7 @@ const router = Router();
  * GET /api/incidents
  * List incidents with filtering & pagination
  */
-router.get('/', optionalAuthenticate, (req, res) => {
+router.get('/', optionalAuthenticate, async (req, res) => {
   const { status, type, zone, deviceId, limit = 100 } = req.query;
   let sql = `
     SELECT i.*,
@@ -45,7 +45,7 @@ router.get('/', optionalAuthenticate, (req, res) => {
   sql += ' ORDER BY i.activated_at DESC LIMIT ?';
   params.push(Number(limit));
 
-  const incidents = db.all(sql, params);
+  const incidents = await db.all(sql, params);
   res.json({ incidents });
 });
 
@@ -53,8 +53,8 @@ router.get('/', optionalAuthenticate, (req, res) => {
  * GET /api/incidents/active
  * Retrieve live active or responding emergencies
  */
-router.get('/active', (req, res) => {
-  const activeIncidents = db.all(`
+router.get('/active', async (req, res) => {
+  const activeIncidents = await db.all(`
     SELECT i.*,
            u.name as reporter_name,
            ack_u.name as acknowledged_by_name
@@ -71,25 +71,25 @@ router.get('/active', (req, res) => {
  * GET /api/incidents/stats
  * Incident statistics and performance metrics
  */
-router.get('/stats', (req, res) => {
-  const totalIncidents = db.get('SELECT COUNT(*) as count FROM incidents')?.count || 0;
-  const activeEmergencies = db.get("SELECT COUNT(*) as count FROM incidents WHERE status IN ('ACTIVE', 'ACKNOWLEDGED', 'RESPONDING')")?.count || 0;
-  const totalDevices = db.get('SELECT COUNT(*) as count FROM devices')?.count || 0;
-  const operationalDevices = db.get("SELECT COUNT(*) as count FROM devices WHERE status = 'OPERATIONAL'")?.count || 0;
-  const offlineDevices = db.get("SELECT COUNT(*) as count FROM devices WHERE status = 'OFFLINE'")?.count || 0;
+router.get('/stats', async (req, res) => {
+  const totalIncidents = Number((await db.get('SELECT COUNT(*) as count FROM incidents'))?.count || 0);
+  const activeEmergencies = Number((await db.get("SELECT COUNT(*) as count FROM incidents WHERE status IN ('ACTIVE', 'ACKNOWLEDGED', 'RESPONDING')"))?.count || 0);
+  const totalDevices = Number((await db.get('SELECT COUNT(*) as count FROM devices'))?.count || 0);
+  const operationalDevices = Number((await db.get("SELECT COUNT(*) as count FROM devices WHERE status = 'OPERATIONAL'"))?.count || 0);
+  const offlineDevices = Number((await db.get("SELECT COUNT(*) as count FROM devices WHERE status = 'OFFLINE'"))?.count || 0);
 
   // Average response time in seconds
-  const avgResponse = db.get('SELECT AVG(response_time_seconds) as avgSec FROM incidents WHERE response_time_seconds IS NOT NULL AND response_time_seconds > 0');
-  const avgResponseSec = avgResponse?.avgSec ? Math.round(avgResponse.avgSec) : 68;
+  const avgResponse = await db.get('SELECT AVG(response_time_seconds) as avgSec FROM incidents WHERE response_time_seconds IS NOT NULL AND response_time_seconds > 0');
+  const avgResponseSec = avgResponse?.avgsec || avgResponse?.avgSec ? Math.round(avgResponse.avgsec || avgResponse.avgSec) : 68;
 
   // Breakdown by type
-  const byType = db.all('SELECT incident_type, COUNT(*) as count FROM incidents GROUP BY incident_type ORDER BY count DESC');
+  const byType = await db.all('SELECT incident_type, COUNT(*) as count FROM incidents GROUP BY incident_type ORDER BY count DESC');
 
   // Breakdown by zone
-  const byZone = db.all('SELECT zone, COUNT(*) as count FROM incidents GROUP BY zone ORDER BY count DESC');
+  const byZone = await db.all('SELECT zone, COUNT(*) as count FROM incidents GROUP BY zone ORDER BY count DESC');
 
   // Breakdown by status
-  const byStatus = db.all('SELECT status, COUNT(*) as count FROM incidents GROUP BY status');
+  const byStatus = await db.all('SELECT status, COUNT(*) as count FROM incidents GROUP BY status');
 
   res.json({
     metrics: {
@@ -110,8 +110,8 @@ router.get('/stats', (req, res) => {
  * GET /api/incidents/export/csv
  * CSV Report Export
  */
-router.get('/export/csv', authenticate, requireRole(['admin', 'security']), (req, res) => {
-  const incidents = db.all(`
+router.get('/export/csv', authenticate, requireRole(['admin', 'security']), async (req, res) => {
+  const incidents = await db.all(`
     SELECT i.id, i.incident_type, i.status, i.severity, i.location_name,
            i.building, i.floor, i.zone, i.device_id, i.is_simulated,
            i.activated_at, i.acknowledged_at, i.responding_at, i.resolved_at,
@@ -163,8 +163,8 @@ router.get('/export/csv', authenticate, requireRole(['admin', 'security']), (req
  * GET /api/incidents/:id
  * Retrieve specific incident details with timeline & responders
  */
-router.get('/:id', (req, res) => {
-  const incident = db.get(`
+router.get('/:id', async (req, res) => {
+  const incident = await db.get(`
     SELECT i.*,
            u.name as reporter_name, u.phone as reporter_phone, u.role as reporter_role,
            ack_u.name as acknowledged_by_name,
@@ -182,12 +182,12 @@ router.get('/:id', (req, res) => {
     return res.status(404).json({ error: 'Incident not found' });
   }
 
-  const acknowledgements = db.all(
+  const acknowledgements = await db.all(
     'SELECT * FROM incident_acknowledgements WHERE incident_id = ? ORDER BY timestamp ASC',
     [incident.id]
   );
 
-  const recordings = db.all(
+  const recordings = await db.all(
     'SELECT id, media_type, duration_seconds, file_size_bytes, encryption_status, created_at FROM recordings WHERE incident_id = ?',
     [incident.id]
   );
@@ -224,7 +224,7 @@ router.post('/test', authenticate, async (req, res) => {
  * POST /api/incidents/report
  * Student / Faculty Mobile SOS & Incident Reporting (Requirement 3A, 9)
  */
-router.post('/report', authenticate, (req, res) => {
+router.post('/report', authenticate, async (req, res) => {
   try {
     const { incidentType, description, latitude, longitude, locationName, building, floor, zone } = req.body;
 
@@ -241,12 +241,12 @@ router.post('/report', authenticate, (req, res) => {
     const lat = latitude !== undefined ? Number(latitude) : 18.5204;
     const lng = longitude !== undefined ? Number(longitude) : 73.8567;
 
-    db.run(
+    await db.run(
       `INSERT INTO incidents (
         id, reported_by_user_id, incident_type, status, severity,
         location_name, building, floor, zone, latitude, longitude,
         is_simulated, description, buzzer_sounded, camera_recorded, activated_at
-      ) VALUES (?, ?, ?, 'ACTIVE', 'CRITICAL', ?, ?, ?, ?, ?, ?, 0, ?, 0, 1, ?)`,
+      ) VALUES (?, ?, ?, 'ACTIVE', 'CRITICAL', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         incidentId,
         req.user.id,
@@ -257,19 +257,22 @@ router.post('/report', authenticate, (req, res) => {
         zone || req.user.zone || 'Central Campus',
         lat,
         lng,
+        false,
         description || `Mobile SOS reported by ${req.user.name} (${req.user.role}). Immediate attention requested.`,
+        false,
+        true,
         now
       ]
     );
 
     // Audit log
-    db.run(
+    await db.run(
       `INSERT INTO audit_logs (user_id, user_name, user_role, action, target_id, details)
        VALUES (?, ?, ?, 'MOBILE_INCIDENT_REPORTED', ?, ?)`,
       [req.user.id, req.user.name, req.user.role, incidentId, `Mobile SOS filed: ${incidentType} at ${locName}`]
     );
 
-    const createdIncident = db.get(`
+    const createdIncident = await db.get(`
       SELECT i.*, u.name as reporter_name
       FROM incidents i
       LEFT JOIN users u ON i.reported_by_user_id = u.id
@@ -294,11 +297,11 @@ router.post('/report', authenticate, (req, res) => {
  * POST /api/incidents/:id/acknowledge
  * Acknowledge incident (Security or Student Responder)
  */
-router.post('/:id/acknowledge', authenticate, (req, res) => {
+router.post('/:id/acknowledge', authenticate, async (req, res) => {
   const incidentId = req.params.id;
   const { note, status = 'ACKNOWLEDGED' } = req.body;
 
-  const incident = db.get('SELECT * FROM incidents WHERE id = ?', [incidentId]);
+  const incident = await db.get('SELECT * FROM incidents WHERE id = ?', [incidentId]);
   if (!incident) {
     return res.status(404).json({ error: 'Incident not found' });
   }
@@ -307,7 +310,7 @@ router.post('/:id/acknowledge', authenticate, (req, res) => {
 
   // If incident was still ACTIVE and user is security/admin, transition to ACKNOWLEDGED
   if (incident.status === 'ACTIVE' && ['security', 'admin'].includes(req.user.role)) {
-    db.run(
+    await db.run(
       `UPDATE incidents
        SET status = 'ACKNOWLEDGED', acknowledged_at = ?, acknowledged_by = ?
        WHERE id = ?`,
@@ -316,13 +319,13 @@ router.post('/:id/acknowledge', authenticate, (req, res) => {
   }
 
   // Record responder acknowledgment
-  db.run(
+  await db.run(
     `INSERT INTO incident_acknowledgements (incident_id, user_id, user_role, user_name, status, note, timestamp)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [incidentId, req.user.id, req.user.role, req.user.name, status, note || `${req.user.name} acknowledged alert.`, now]
   );
 
-  const updatedIncident = db.get('SELECT * FROM incidents WHERE id = ?', [incidentId]);
+  const updatedIncident = await db.get('SELECT * FROM incidents WHERE id = ?', [incidentId]);
   dispatchStatusChange(updatedIncident, req.user);
 
   res.json({ message: 'Acknowledgement recorded', incident: updatedIncident });
@@ -333,7 +336,7 @@ router.post('/:id/acknowledge', authenticate, (req, res) => {
  * Update incident status (ACKNOWLEDGED, RESPONDING, RESOLVED, FALSE_ALARM)
  * Security/Admin can update any status; the reporting user can turn off (RESOLVED / FALSE_ALARM) their own SOS.
  */
-router.patch('/:id/status', authenticate, (req, res) => {
+router.patch('/:id/status', authenticate, async (req, res) => {
   const incidentId = req.params.id;
   const { status, notes } = req.body;
 
@@ -342,7 +345,7 @@ router.patch('/:id/status', authenticate, (req, res) => {
     return res.status(400).json({ error: `Invalid status. Must be one of: ${validStatuses.join(', ')}` });
   }
 
-  const incident = db.get('SELECT * FROM incidents WHERE id = ?', [incidentId]);
+  const incident = await db.get('SELECT * FROM incidents WHERE id = ?', [incidentId]);
   if (!incident) {
     return res.status(404).json({ error: 'Incident not found' });
   }
@@ -385,7 +388,7 @@ router.patch('/:id/status', authenticate, (req, res) => {
 
     // Turn off device buzzer & status
     if (incident.device_id) {
-      db.run("UPDATE devices SET buzzer_active = 0, camera_active = 0, status = 'OPERATIONAL' WHERE id = ?", [incident.device_id]);
+      await db.run("UPDATE devices SET buzzer_active = ?, camera_active = ?, status = 'OPERATIONAL' WHERE id = ?", [false, false, incident.device_id]);
       const io = getSocketIO();
       if (io) {
         io.emit('device:buzzer_state', { deviceId: incident.device_id, buzzerActive: false });
@@ -397,23 +400,23 @@ router.patch('/:id/status', authenticate, (req, res) => {
   sql += ' WHERE id = ?';
   params.push(incidentId);
 
-  db.run(sql, params);
+  await db.run(sql, params);
 
   // Add acknowledgement/action log
-  db.run(
+  await db.run(
     `INSERT INTO incident_acknowledgements (incident_id, user_id, user_role, user_name, status, note, timestamp)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [incidentId, req.user.id, req.user.role, req.user.name, status, notes || `Status updated to ${status}`, now]
   );
 
   // Audit log
-  db.run(
+  await db.run(
     `INSERT INTO audit_logs (user_id, user_name, user_role, action, target_id, details)
      VALUES (?, ?, ?, 'INCIDENT_STATUS_UPDATED', ?, ?)`,
     [req.user.id, req.user.name, req.user.role, incidentId, `Status transitioned to ${status}. Notes: ${notes || 'None'}`]
   );
 
-  const updatedIncident = db.get('SELECT * FROM incidents WHERE id = ?', [incidentId]);
+  const updatedIncident = await db.get('SELECT * FROM incidents WHERE id = ?', [incidentId]);
   dispatchStatusChange(updatedIncident, req.user);
 
   res.json({ message: `Incident updated to ${status}`, incident: updatedIncident });

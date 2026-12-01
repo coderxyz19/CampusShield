@@ -16,7 +16,9 @@ if (!fs.existsSync(dbDir)) {
 
 let sqliteDb = null;
 let pgPool = null;
-const isPostgres = process.env.DB_TYPE === 'postgres' && process.env.DATABASE_URL;
+const isPostgres =
+  process.env.DB_TYPE === 'postgres' ||
+  (process.env.DB_TYPE !== 'sqlite' && Boolean(process.env.DATABASE_URL));
 
 if (isPostgres) {
   // Dynamic import if Postgres is requested
@@ -35,9 +37,23 @@ if (isPostgres) {
 /**
  * Initialize Tables
  */
-export function initDatabase() {
+export async function initDatabase() {
   if (isPostgres) {
-    // Schema is provided via schema.sql for PostgreSQL
+    const schemaPath = path.resolve(__dirname, './schema.sql');
+    const schemaSql = fs.readFileSync(schemaPath, 'utf8');
+    await pgPool.query(schemaSql);
+    await pgPool.query(`
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS college_id VARCHAR(80);
+      UPDATE users
+      SET college_id = badge_number
+      WHERE (college_id IS NULL OR college_id = '')
+        AND badge_number IS NOT NULL
+        AND badge_number <> '';
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_college_id_role
+        ON users (LOWER(college_id), role)
+        WHERE college_id IS NOT NULL AND college_id <> '';
+    `);
+    console.log('[Database] PostgreSQL schema and migrations verified successfully.');
     return;
   }
 
@@ -198,45 +214,46 @@ export function initDatabase() {
   console.log('[Database] Tables and indexes verified successfully.');
 }
 
+function normalizeSqliteParams(params) {
+  return params.map(p => (typeof p === 'boolean' ? (p ? 1 : 0) : p));
+}
+
+function toPgSql(sql) {
+  let idx = 0;
+  return sql.replace(/\?/g, () => `$${++idx}`);
+}
+
 // Database helper operations
 export const db = {
   all: (sql, params = []) => {
     if (isPostgres) {
-      let pgSql = sql;
-      params.forEach((_, idx) => {
-        pgSql = pgSql.replace('?', `$${idx + 1}`);
-      });
-      return pgPool.query(pgSql, params).then(res => res.rows);
+      return pgPool.query(toPgSql(sql), params).then(res => res.rows);
     }
     const stmt = sqliteDb.prepare(sql);
-    return stmt.all(...params);
+    return stmt.all(...normalizeSqliteParams(params));
   },
 
   get: (sql, params = []) => {
     if (isPostgres) {
-      let pgSql = sql;
-      params.forEach((_, idx) => {
-        pgSql = pgSql.replace('?', `$${idx + 1}`);
-      });
-      return pgPool.query(pgSql, params).then(res => res.rows[0] || null);
+      return pgPool.query(toPgSql(sql), params).then(res => res.rows[0] || null);
     }
     const stmt = sqliteDb.prepare(sql);
-    return stmt.get(...params) || null;
+    return stmt.get(...normalizeSqliteParams(params)) || null;
   },
 
   run: (sql, params = []) => {
     if (isPostgres) {
-      let pgSql = sql;
-      params.forEach((_, idx) => {
-        pgSql = pgSql.replace('?', `$${idx + 1}`);
-      });
+      let pgSql = toPgSql(sql);
+      if (/^\s*INSERT\s+INTO\s+(users|incident_acknowledgements|audit_logs|campus_contacts)\b/i.test(pgSql) && !/\bRETURNING\b/i.test(pgSql)) {
+        pgSql = `${pgSql.trim().replace(/;$/, '')} RETURNING id`;
+      }
       return pgPool.query(pgSql, params).then(res => ({
         changes: res.rowCount,
         lastInsertRowid: res.rows[0]?.id
       }));
     }
     const stmt = sqliteDb.prepare(sql);
-    const result = stmt.run(...params);
+    const result = stmt.run(...normalizeSqliteParams(params));
     return {
       changes: result.changes,
       lastInsertRowid: Number(result.lastInsertRowid)

@@ -80,7 +80,7 @@ const PORT = process.env.PORT || 5000;
 
 async function bootstrap() {
   try {
-    initDatabase();
+    await initDatabase();
     await seedData();
 
     server.listen(PORT, '0.0.0.0', () => {

@@ -10,7 +10,7 @@ const router = Router();
  * GET /api/devices
  * List all panic buttons
  */
-router.get('/', optionalAuthenticate, (req, res) => {
+router.get('/', optionalAuthenticate, async (req, res) => {
   const { status, zone } = req.query;
   let sql = 'SELECT * FROM devices WHERE 1=1';
   const params = [];
@@ -25,7 +25,7 @@ router.get('/', optionalAuthenticate, (req, res) => {
   }
 
   sql += ' ORDER BY id ASC';
-  const devices = db.all(sql, params);
+  const devices = await db.all(sql, params);
   res.json({ devices });
 });
 
@@ -33,8 +33,8 @@ router.get('/', optionalAuthenticate, (req, res) => {
  * GET /api/devices/:id
  * Retrieve specific panic button details
  */
-router.get('/:id', (req, res) => {
-  const device = db.get('SELECT * FROM devices WHERE id = ?', [req.params.id]);
+router.get('/:id', async (req, res) => {
+  const device = await db.get('SELECT * FROM devices WHERE id = ?', [req.params.id]);
   if (!device) {
     return res.status(404).json({ error: 'Device not found' });
   }
@@ -45,7 +45,7 @@ router.get('/:id', (req, res) => {
  * POST /api/devices
  * Register new panic button device (Admin only)
  */
-router.post('/', authenticate, requireRole(['admin']), (req, res) => {
+router.post('/', authenticate, requireRole(['admin']), async (req, res) => {
   const { id, name, locationName, building, floor, zone, latitude, longitude, firmwareVersion } = req.body;
 
   if (!id || !name || !locationName || !latitude || !longitude) {
@@ -53,14 +53,14 @@ router.post('/', authenticate, requireRole(['admin']), (req, res) => {
   }
 
   const cleanId = id.toUpperCase().trim();
-  const existing = db.get('SELECT id FROM devices WHERE id = ?', [cleanId]);
+  const existing = await db.get('SELECT id FROM devices WHERE id = ?', [cleanId]);
   if (existing) {
     return res.status(409).json({ error: `Device with ID '${cleanId}' already exists.` });
   }
 
   const generatedApiKey = `KEY_${cleanId}_CAMPUS_` + Math.random().toString(36).substring(2, 10).toUpperCase();
 
-  db.run(
+  await db.run(
     `INSERT INTO devices (
       id, name, location_name, building, floor, zone, latitude, longitude,
       status, battery_level, signal_strength, firmware_version, api_key
@@ -79,10 +79,10 @@ router.post('/', authenticate, requireRole(['admin']), (req, res) => {
     ]
   );
 
-  const newDevice = db.get('SELECT * FROM devices WHERE id = ?', [cleanId]);
+  const newDevice = await db.get('SELECT * FROM devices WHERE id = ?', [cleanId]);
 
   // Audit log
-  db.run(
+  await db.run(
     `INSERT INTO audit_logs (user_id, user_name, user_role, action, target_id, details)
      VALUES (?, ?, ?, 'DEVICE_CREATED', ?, ?)`,
     [req.user.id, req.user.name, req.user.role, cleanId, `Registered new panic button ${cleanId} at ${locationName}`]
@@ -104,16 +104,16 @@ router.post('/', authenticate, requireRole(['admin']), (req, res) => {
  * PUT /api/devices/:id
  * Update device coordinates and configuration (Admin only)
  */
-router.put('/:id', authenticate, requireRole(['admin']), (req, res) => {
+router.put('/:id', authenticate, requireRole(['admin']), async (req, res) => {
   const { name, locationName, building, floor, zone, latitude, longitude, status } = req.body;
   const deviceId = req.params.id;
 
-  const existing = db.get('SELECT * FROM devices WHERE id = ?', [deviceId]);
+  const existing = await db.get('SELECT * FROM devices WHERE id = ?', [deviceId]);
   if (!existing) {
     return res.status(404).json({ error: 'Device not found' });
   }
 
-  db.run(
+  await db.run(
     `UPDATE devices
      SET name = COALESCE(?, name),
          location_name = COALESCE(?, location_name),
@@ -125,22 +125,22 @@ router.put('/:id', authenticate, requireRole(['admin']), (req, res) => {
          status = COALESCE(?, status)
      WHERE id = ?`,
     [
-      name,
-      locationName,
-      building,
-      floor,
-      zone,
+      name || null,
+      locationName || null,
+      building || null,
+      floor || null,
+      zone || null,
       latitude !== undefined ? Number(latitude) : null,
       longitude !== undefined ? Number(longitude) : null,
-      status,
+      status || null,
       deviceId
     ]
   );
 
-  const updatedDevice = db.get('SELECT * FROM devices WHERE id = ?', [deviceId]);
+  const updatedDevice = await db.get('SELECT * FROM devices WHERE id = ?', [deviceId]);
 
   // Audit log
-  db.run(
+  await db.run(
     `INSERT INTO audit_logs (user_id, user_name, user_role, action, target_id, details)
      VALUES (?, ?, ?, 'DEVICE_UPDATED', ?, ?)`,
     [req.user.id, req.user.name, req.user.role, deviceId, `Updated configuration for device ${deviceId}`]
@@ -158,16 +158,16 @@ router.put('/:id', authenticate, requireRole(['admin']), (req, res) => {
  * DELETE /api/devices/:id
  * Remove panic button device (Admin only)
  */
-router.delete('/:id', authenticate, requireRole(['admin']), (req, res) => {
+router.delete('/:id', authenticate, requireRole(['admin']), async (req, res) => {
   const deviceId = req.params.id;
-  const existing = db.get('SELECT * FROM devices WHERE id = ?', [deviceId]);
+  const existing = await db.get('SELECT * FROM devices WHERE id = ?', [deviceId]);
   if (!existing) {
     return res.status(404).json({ error: 'Device not found' });
   }
 
-  db.run('DELETE FROM devices WHERE id = ?', [deviceId]);
+  await db.run('DELETE FROM devices WHERE id = ?', [deviceId]);
 
-  db.run(
+  await db.run(
     `INSERT INTO audit_logs (user_id, user_name, user_role, action, target_id, details)
      VALUES (?, ?, ?, 'DEVICE_DELETED', ?, ?)`,
     [req.user.id, req.user.name, req.user.role, deviceId, `Decommissioned panic button ${deviceId}`]
@@ -191,7 +191,7 @@ router.post('/:id/trigger', async (req, res) => {
     const deviceId = req.params.id;
     const { apiKey, isSimulated = false, source = 'PHYSICAL_ESP32', customNotes } = req.body;
 
-    const device = db.get('SELECT * FROM devices WHERE id = ?', [deviceId]);
+    const device = await db.get('SELECT * FROM devices WHERE id = ?', [deviceId]);
     if (!device) {
       return res.status(404).json({ error: `Device '${deviceId}' is not registered.` });
     }
@@ -230,11 +230,11 @@ router.post('/:id/trigger', async (req, res) => {
  * POST /api/devices/:id/heartbeat
  * Heartbeat telemetry ping from ESP32 or simulator
  */
-router.post('/:id/heartbeat', (req, res) => {
+router.post('/:id/heartbeat', async (req, res) => {
   const deviceId = req.params.id;
   const { batteryLevel, signalStrength, ipAddress, firmwareVersion } = req.body;
 
-  const updated = recordHeartbeat(deviceId, {
+  const updated = await recordHeartbeat(deviceId, {
     batteryLevel: batteryLevel !== undefined ? Number(batteryLevel) : undefined,
     signalStrength: signalStrength !== undefined ? Number(signalStrength) : undefined,
     ipAddress,
@@ -258,9 +258,9 @@ router.post('/:id/heartbeat', (req, res) => {
  * POST /api/devices/:id/buzzer
  * Remote buzzer control (Test buzzer sound or silence)
  */
-router.post('/:id/buzzer', authenticate, requireRole(['admin', 'security']), (req, res) => {
+router.post('/:id/buzzer', authenticate, requireRole(['admin', 'security']), async (req, res) => {
   const { active } = req.body;
-  setBuzzerState(req.params.id, active);
+  await setBuzzerState(req.params.id, active);
   res.json({ message: `Buzzer ${active ? 'activated' : 'muted'} for ${req.params.id}`, active: Boolean(active) });
 });
 

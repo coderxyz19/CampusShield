@@ -34,8 +34,8 @@ const upload = multer({
  * GET /api/recordings
  * Admin-only list of all secure recordings with metadata and audit history
  */
-router.get('/', authenticate, requireRole(['admin']), (req, res) => {
-  const recordings = db.all(`
+router.get('/', authenticate, requireRole(['admin']), async (req, res) => {
+  const recordings = await db.all(`
     SELECT r.*,
            i.incident_type, i.location_name, i.activated_at as incident_time,
            i.status as incident_status,
@@ -54,14 +54,14 @@ router.get('/', authenticate, requireRole(['admin']), (req, res) => {
  * Secure authorized stream/playback for Administrators
  * Logs audit trail automatically
  */
-router.get('/:id/stream', authenticate, requireRole(['admin']), (req, res) => {
-  const recording = db.get('SELECT * FROM recordings WHERE id = ?', [req.params.id]);
+router.get('/:id/stream', authenticate, requireRole(['admin']), async (req, res) => {
+  const recording = await db.get('SELECT * FROM recordings WHERE id = ?', [req.params.id]);
   if (!recording) {
     return res.status(404).json({ error: 'Recording not found' });
   }
 
   // Audit Log: Record view action
-  db.run(
+  await db.run(
     `INSERT INTO audit_logs (user_id, user_name, user_role, action, target_id, details, ip_address)
      VALUES (?, ?, ?, 'RECORDING_VIEWED', ?, ?, ?)`,
     [
@@ -102,13 +102,13 @@ router.get('/:id/stream', authenticate, requireRole(['admin']), (req, res) => {
  * Secure authorized download for Administrators
  * Logs audit trail
  */
-router.get('/:id/download', authenticate, requireRole(['admin']), (req, res) => {
-  const recording = db.get('SELECT * FROM recordings WHERE id = ?', [req.params.id]);
+router.get('/:id/download', authenticate, requireRole(['admin']), async (req, res) => {
+  const recording = await db.get('SELECT * FROM recordings WHERE id = ?', [req.params.id]);
   if (!recording) {
     return res.status(404).json({ error: 'Recording not found' });
   }
 
-  db.run(
+  await db.run(
     `INSERT INTO audit_logs (user_id, user_name, user_role, action, target_id, details, ip_address)
      VALUES (?, ?, ?, 'RECORDING_DOWNLOADED', ?, ?, ?)`,
     [
@@ -136,7 +136,7 @@ router.get('/:id/download', authenticate, requireRole(['admin']), (req, res) => 
  * POST /api/recordings/upload
  * Footage upload from ESP32-CAM or Web Simulator
  */
-router.post('/upload', upload.single('media'), (req, res) => {
+router.post('/upload', upload.single('media'), async (req, res) => {
   const { incidentId, deviceId, durationSeconds } = req.body;
 
   if (!incidentId) {
@@ -147,12 +147,13 @@ router.post('/upload', upload.single('media'), (req, res) => {
   const relPath = file ? `/uploads/recordings/${file.filename}` : `/uploads/recordings/synthetic_${incidentId}.mp4`;
   const fileSize = file ? file.size : 12450000;
   const recId = `REC-${Date.now().toString().slice(-6)}`;
+  const expiresAt = new Date(Date.now() + 30 * 86400000).toISOString();
 
-  db.run(
+  await db.run(
     `INSERT INTO recordings (
       id, incident_id, device_id, media_type, file_path, file_size_bytes, duration_seconds,
       encryption_status, retention_days, expires_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'ENCRYPTED_AES256', 30, datetime('now', '+30 days'))`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'ENCRYPTED_AES256', 30, ?)`,
     [
       recId,
       incidentId,
@@ -160,7 +161,8 @@ router.post('/upload', upload.single('media'), (req, res) => {
       file ? file.mimetype : 'video/mp4',
       relPath,
       fileSize,
-      durationSeconds ? Number(durationSeconds) : 180
+      durationSeconds ? Number(durationSeconds) : 180,
+      expiresAt
     ]
   );
 
@@ -175,8 +177,8 @@ router.post('/upload', upload.single('media'), (req, res) => {
  * GET /api/recordings/audit-logs
  * Admin view of footage access history
  */
-router.get('/audit-logs', authenticate, requireRole(['admin']), (req, res) => {
-  const logs = db.all(`
+router.get('/audit-logs', authenticate, requireRole(['admin']), async (req, res) => {
+  const logs = await db.all(`
     SELECT * FROM audit_logs
     WHERE action IN ('RECORDING_VIEWED', 'RECORDING_DOWNLOADED')
     ORDER BY created_at DESC LIMIT 100

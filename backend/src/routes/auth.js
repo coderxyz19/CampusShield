@@ -200,15 +200,15 @@ router.get('/me', authenticate, (req, res) => {
 /**
  * PATCH /api/auth/me/zone
  */
-router.patch('/me/zone', authenticate, (req, res) => {
+router.patch('/me/zone', authenticate, async (req, res) => {
   const { zone, fcmToken } = req.body;
   if (zone) {
-    db.run('UPDATE users SET zone = ? WHERE id = ?', [zone, req.user.id]);
+    await db.run('UPDATE users SET zone = ? WHERE id = ?', [zone, req.user.id]);
   }
   if (fcmToken) {
-    db.run('UPDATE users SET fcm_token = ? WHERE id = ?', [fcmToken, req.user.id]);
+    await db.run('UPDATE users SET fcm_token = ? WHERE id = ?', [fcmToken, req.user.id]);
   }
-  const updatedUser = db.get('SELECT id, name, email, college_id, role, phone, badge_number, department, zone FROM users WHERE id = ?', [req.user.id]);
+  const updatedUser = await db.get('SELECT id, name, email, college_id, role, phone, badge_number, department, zone FROM users WHERE id = ?', [req.user.id]);
   res.json({ user: updatedUser });
 });
 

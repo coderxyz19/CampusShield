@@ -2,11 +2,11 @@ import bcrypt from 'bcryptjs';
 import { db, initDatabase } from './database/db.js';
 
 export async function seedData() {
-  initDatabase();
+  await initDatabase();
 
   console.log('[Seed] Checking existing data...');
-  const userCount = db.get('SELECT COUNT(*) as count FROM users');
-  if (userCount && userCount.count > 0) {
+  const userCount = await db.get('SELECT COUNT(*) as count FROM users');
+  if (userCount && Number(userCount.count) > 0) {
     console.log('[Seed] Database already seeded. Skipping initial seeding.');
     return;
   }
@@ -82,7 +82,7 @@ export async function seedData() {
   ];
 
   for (const u of users) {
-    db.run(
+    await db.run(
       `INSERT INTO users (name, email, college_id, password, role, phone, badge_number, department, zone)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [u.name, u.email, u.badge_number, u.password, u.role, u.phone, u.badge_number, u.department, u.zone]
@@ -197,7 +197,7 @@ export async function seedData() {
   ];
 
   for (const d of devices) {
-    db.run(
+    await db.run(
       `INSERT INTO devices (id, name, location_name, building, floor, zone, latitude, longitude, status, battery_level, signal_strength, ip_address, mac_address, firmware_version, api_key)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [d.id, d.name, d.location_name, d.building, d.floor, d.zone, d.latitude, d.longitude, d.status, d.battery_level, d.signal_strength, d.ip_address, d.mac_address, d.firmware_version, d.api_key]
@@ -263,7 +263,7 @@ export async function seedData() {
   ];
 
   for (const c of contacts) {
-    db.run(
+    await db.run(
       `INSERT INTO campus_contacts (name, category, phone, alternate_phone, email, location, available_hours)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [c.name, c.category, c.phone, c.alternate_phone, c.email, c.location, c.available_hours]
@@ -355,7 +355,7 @@ export async function seedData() {
   ];
 
   for (const g of guidelines) {
-    db.run(
+    await db.run(
       `INSERT INTO campus_guidelines (id, title, category, instructions, dos, donts)
        VALUES (?, ?, ?, ?, ?, ?)`,
       [g.id, g.title, g.category, g.instructions, g.dos, g.donts]
@@ -377,10 +377,10 @@ export async function seedData() {
       zone: 'Central Campus',
       latitude: 18.52043,
       longitude: 73.85674,
-      is_simulated: 0,
+      is_simulated: false,
       description: 'Physical panic button triggered at Library main entrance. Loud buzzer sounded.',
-      buzzer_sounded: 1,
-      camera_recorded: 1,
+      buzzer_sounded: true,
+      camera_recorded: true,
       activated_at: new Date(Date.now() - 3600000 * 24 * 2).toISOString(),
       acknowledged_at: new Date(Date.now() - 3600000 * 24 * 2 + 35000).toISOString(),
       acknowledged_by: 2,
@@ -403,10 +403,10 @@ export async function seedData() {
       zone: 'Central Campus',
       latitude: 18.52110,
       longitude: 73.85890,
-      is_simulated: 0,
+      is_simulated: false,
       description: 'Medical emergency: Severe allergic reaction reported at canteen.',
-      buzzer_sounded: 1,
-      camera_recorded: 1,
+      buzzer_sounded: true,
+      camera_recorded: true,
       activated_at: new Date(Date.now() - 3600000 * 18).toISOString(),
       acknowledged_at: new Date(Date.now() - 3600000 * 18 + 20000).toISOString(),
       acknowledged_by: 2,
@@ -429,10 +429,10 @@ export async function seedData() {
       zone: 'Perimeter Zone',
       latitude: 18.52250,
       longitude: 73.85460,
-      is_simulated: 0,
+      is_simulated: false,
       description: 'Button pressed during maintenance check.',
-      buzzer_sounded: 1,
-      camera_recorded: 1,
+      buzzer_sounded: true,
+      camera_recorded: true,
       activated_at: new Date(Date.now() - 3600000 * 8).toISOString(),
       acknowledged_at: new Date(Date.now() - 3600000 * 8 + 40000).toISOString(),
       acknowledged_by: 3,
@@ -445,7 +445,7 @@ export async function seedData() {
   ];
 
   for (const inc of pastIncidents) {
-    db.run(
+    await db.run(
       `INSERT INTO incidents (id, device_id, reported_by_user_id, incident_type, status, severity, location_name, building, floor, zone, latitude, longitude, is_simulated, description, buzzer_sounded, camera_recorded, activated_at, acknowledged_at, acknowledged_by, responding_at, resolved_at, resolved_by, resolution_notes, response_time_seconds)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
@@ -458,14 +458,14 @@ export async function seedData() {
     );
 
     // Acknowledgements
-    db.run(
+    await db.run(
       `INSERT INTO incident_acknowledgements (incident_id, user_id, user_role, user_name, status, note, timestamp)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [inc.id, 2, 'security', 'Officer Marcus Vance', 'RESOLVED', 'Attended and cleared scene.', inc.resolved_at]
     );
 
     // Recordings metadata for demonstration
-    db.run(
+    await db.run(
       `INSERT INTO recordings (id, incident_id, device_id, media_type, file_path, file_size_bytes, duration_seconds, encryption_status, retention_days, expires_at, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
@@ -485,7 +485,7 @@ export async function seedData() {
   }
 
   // 6. Audit logs
-  db.run(
+  await db.run(
     `INSERT INTO audit_logs (user_id, user_name, user_role, action, target_id, details, ip_address)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [1, 'Dr. Robert Hayes (Chief Security Officer)', 'admin', 'SYSTEM_INITIALIZATION', 'SYSTEM', 'CampusShield database schema initialized and seeded with baseline devices and security posts.', '127.0.0.1']
