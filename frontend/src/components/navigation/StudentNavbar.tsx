@@ -11,20 +11,23 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useEmergency } from '../../context/EmergencyContext';
 import { isFixedBuildTarget } from '../../config/appMode';
+import { isStandaloneMode } from '../../services/api';
 
 interface StudentNavbarProps {
   onOpenReportModal: () => void;
   onOpenLoginModal: () => void;
+  onOpenServerModal?: () => void;
   onNavigateHome?: () => void;
 }
 
 export const StudentNavbar: React.FC<StudentNavbarProps> = ({
   onOpenReportModal,
   onOpenLoginModal,
+  onOpenServerModal,
   onNavigateHome
 }) => {
   const { user, logout } = useAuth();
-  const { activeIncidents, notificationHistory } = useEmergency();
+  const { activeIncidents, notificationHistory, socketConnected } = useEmergency();
 
   const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
@@ -84,6 +87,16 @@ export const StudentNavbar: React.FC<StudentNavbarProps> = ({
 
         {/* Right Action Icons */}
         <div className="flex items-center space-x-2.5 sm:space-x-3">
+          {!socketConnected && isStandaloneMode() && onOpenServerModal && (
+            <button
+              type="button"
+              onClick={onOpenServerModal}
+              className="hidden sm:inline-flex px-2.5 py-1.5 rounded-lg bg-amber-950/60 hover:bg-amber-900/70 border border-amber-700/70 text-amber-300 text-[11px] font-mono font-bold"
+              title="Connect to shared server so Security & Admin receive your SOS alerts"
+            >
+              LOCAL ONLY • SYNC SERVER
+            </button>
+          )}
           {/* Quick SOS Trigger Button */}
           <button
             onClick={onOpenReportModal}

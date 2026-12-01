@@ -89,7 +89,7 @@ export const AdminDashboard: React.FC = () => {
 
   useEffect(() => {
     loadAdminData();
-  }, [activeSection]);
+  }, [activeSection, activeIncidents]);
 
   const handleDeviceCreated = async (newDev: PanicButtonDevice) => {
     await refreshData();
@@ -127,7 +127,8 @@ export const AdminDashboard: React.FC = () => {
             </h1>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Logged in as <strong className="text-slate-200">{user?.name}</strong> • Chief Security Officer (ADM-001)
+            Logged in as <strong className="text-slate-200">{user?.name}</strong> •{' '}
+            {user?.college_id || user?.badge_number || 'ADMIN'}
           </p>
         </div>
 
@@ -344,7 +345,7 @@ export const AdminDashboard: React.FC = () => {
                       <div className="flex items-center space-x-1.5">
                         {inc.status === 'ACTIVE' && (
                           <button
-                            onClick={() => acknowledgeIncident(inc.id, 'Chief Hayes acknowledged incident.')}
+                            onClick={() => acknowledgeIncident(inc.id, `${user?.name || 'Admin'} acknowledged incident.`)}
                             className="px-3 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-xs font-black shadow"
                           >
                             Acknowledge

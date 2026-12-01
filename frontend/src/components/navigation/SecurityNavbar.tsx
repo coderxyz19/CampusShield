@@ -16,16 +16,19 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useEmergency } from '../../context/EmergencyContext';
 import { isFixedBuildTarget } from '../../config/appMode';
+import { isStandaloneMode } from '../../services/api';
 
 interface SecurityNavbarProps {
   onOpenSimulator: () => void;
   onOpenLoginModal: () => void;
+  onOpenServerModal?: () => void;
   onNavigateHome?: () => void;
 }
 
 export const SecurityNavbar: React.FC<SecurityNavbarProps> = ({
   onOpenSimulator,
   onOpenLoginModal,
+  onOpenServerModal,
   onNavigateHome
 }) => {
   const { user, logout } = useAuth();
@@ -86,15 +89,22 @@ export const SecurityNavbar: React.FC<SecurityNavbarProps> = ({
             <span>RADIO CH-3 (TACTICAL QRT)</span>
           </div>
 
-          <div
-            className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full border ${
+          <button
+            type="button"
+            onClick={onOpenServerModal}
+            className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full border transition-colors ${
               socketConnected
                 ? 'bg-emerald-950/40 border-emerald-800/60 text-emerald-400'
+                : isStandaloneMode()
+                ? 'bg-amber-950/50 border-amber-700/70 text-amber-300 hover:bg-amber-950/80'
                 : 'bg-amber-950/40 border-amber-800/60 text-amber-400'
             }`}
+            title="Click to configure shared backend server URL for cross-device sync"
           >
-            <span className="text-[11px] font-mono">{socketConnected ? 'LIVE SOC FEED' : 'RECONNECTING'}</span>
-          </div>
+            <span className="text-[11px] font-mono">
+              {socketConnected ? 'LIVE SOC FEED' : isStandaloneMode() ? 'LOCAL ONLY (SYNC SERVER)' : 'RECONNECTING'}
+            </span>
+          </button>
 
           {!isFixed && !user && onNavigateHome && (
             <button

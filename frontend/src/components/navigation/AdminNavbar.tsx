@@ -15,17 +15,20 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useEmergency } from '../../context/EmergencyContext';
-import { isFixedBuildTarget, MODES_CONFIG } from '../../config/appMode';
+import { isFixedBuildTarget } from '../../config/appMode';
+import { isStandaloneMode } from '../../services/api';
 
 interface AdminNavbarProps {
   onOpenSimulator: () => void;
   onOpenLoginModal: () => void;
+  onOpenServerModal?: () => void;
   onNavigateHome?: () => void;
 }
 
 export const AdminNavbar: React.FC<AdminNavbarProps> = ({
   onOpenSimulator,
   onOpenLoginModal,
+  onOpenServerModal,
   onNavigateHome
 }) => {
   const { user, logout } = useAuth();
@@ -80,16 +83,23 @@ export const AdminNavbar: React.FC<AdminNavbarProps> = ({
 
         {/* Center / Status */}
         <div className="hidden lg:flex items-center space-x-3 text-xs text-slate-400">
-          <div
-            className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full border ${
+          <button
+            type="button"
+            onClick={onOpenServerModal}
+            className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full border transition-colors ${
               socketConnected
                 ? 'bg-emerald-950/40 border-emerald-800/60 text-emerald-400'
+                : isStandaloneMode()
+                ? 'bg-amber-950/50 border-amber-700/70 text-amber-300 hover:bg-amber-950/80'
                 : 'bg-amber-950/40 border-amber-800/60 text-amber-400'
             }`}
+            title="Click to configure shared backend server URL for cross-device sync"
           >
             <Radio className={`w-3.5 h-3.5 ${socketConnected ? 'animate-pulse text-emerald-400' : 'text-amber-400'}`} />
-            <span className="text-[11px] font-mono">{socketConnected ? 'ADMIN TELEMETRY LIVE' : 'CONNECTING'}</span>
-          </div>
+            <span className="text-[11px] font-mono">
+              {socketConnected ? 'ADMIN TELEMETRY LIVE' : isStandaloneMode() ? 'LOCAL ONLY (SYNC SERVER)' : 'CONNECTING'}
+            </span>
+          </button>
 
           {!isFixed && !user && onNavigateHome && (
             <button

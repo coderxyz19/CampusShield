@@ -14,6 +14,7 @@ import { StudentView } from './views/StudentView';
 import { ModeLandingHub } from './views/ModeLandingHub';
 import { LoginModal } from './views/LoginModal';
 import { ReportIncidentModal } from './components/ReportIncidentModal';
+import { ServerConnectionModal } from './components/ServerConnectionModal';
 
 const AppContent: React.FC = () => {
   const { user, isLoading } = useAuth();
@@ -21,6 +22,7 @@ const AppContent: React.FC = () => {
   const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [isServerModalOpen, setIsServerModalOpen] = useState(false);
 
   // Strictly route authenticated users to their role's dedicated portal only
   useEffect(() => {
@@ -52,6 +54,7 @@ const AppContent: React.FC = () => {
         onOpenSimulator={() => setIsSimulatorOpen(true)}
         onOpenLoginModal={() => setIsLoginModalOpen(true)}
         onOpenReportModal={() => setIsReportModalOpen(true)}
+        onOpenServerModal={() => setIsServerModalOpen(true)}
         onNavigateHome={() => switchMode('all')}
       />
 
@@ -135,6 +138,12 @@ const AppContent: React.FC = () => {
       <ReportIncidentModal
         isOpen={isReportModalOpen}
         onClose={() => setIsReportModalOpen(false)}
+      />
+
+      {/* Shared Backend Server Sync Modal */}
+      <ServerConnectionModal
+        isOpen={isServerModalOpen}
+        onClose={() => setIsServerModalOpen(false)}
       />
     </div>
   );

@@ -24,14 +24,64 @@ export function isStandaloneMode(): boolean {
   return standaloneMode === true;
 }
 
+export function resetBackendDetection(): void {
+  standaloneMode = null;
+  probePromise = null;
+}
+
+export function getSavedBackendUrl(): string {
+  if (typeof window === 'undefined') return '';
+  return (localStorage.getItem('cs_backend_url') || '').trim();
+}
+
+export function setSavedBackendUrl(url: string): void {
+  if (typeof window === 'undefined') return;
+  const clean = url.trim().replace(/\/+$/, '');
+  if (clean) {
+    localStorage.setItem('cs_backend_url', clean);
+  } else {
+    localStorage.removeItem('cs_backend_url');
+  }
+  resetBackendDetection();
+}
+
+export async function testBackendConnection(url: string): Promise<{ ok: boolean; error?: string }> {
+  const clean = url.trim().replace(/\/+$/, '');
+  if (!clean) return { ok: false, error: 'Please enter a valid server URL (e.g. https://...)' };
+  try {
+    const res = await fetch(`${clean}/api/health`, { headers: { Accept: 'application/json' } });
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      const data = await res.json();
+      if (data?.status === 'ONLINE') {
+        return { ok: true };
+      }
+    }
+    return { ok: false, error: `Server responded with HTTP ${res.status}` };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Unable to reach backend server' };
+  }
+}
+
 export function resolveBackendUrl(): string {
   if (typeof window === 'undefined') return '';
 
+  // Allow 1-click connection via ?backend=https://... query param (great for mobile QR/links)
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const paramBackend = params.get('backend');
+    if (paramBackend && /^https?:\/\//i.test(paramBackend.trim())) {
+      const cleanParam = paramBackend.trim().replace(/\/+$/, '');
+      localStorage.setItem('cs_backend_url', cleanParam);
+      return cleanParam;
+    }
+  } catch {}
+
   const savedUrl = localStorage.getItem('cs_backend_url');
-  if (savedUrl) return savedUrl.trim();
+  if (savedUrl) return savedUrl.trim().replace(/\/+$/, '');
 
   if (import.meta.env.VITE_BACKEND_URL) {
-    return import.meta.env.VITE_BACKEND_URL;
+    return String(import.meta.env.VITE_BACKEND_URL).trim().replace(/\/+$/, '');
   }
 
   // Desktop Electron App (file://)

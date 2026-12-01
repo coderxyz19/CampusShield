@@ -11,6 +11,7 @@ interface NavbarProps {
   onOpenSimulator: () => void;
   onOpenLoginModal: () => void;
   onOpenReportModal: () => void;
+  onOpenServerModal?: () => void;
   onNavigateHome?: () => void;
 }
 
@@ -19,6 +20,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenSimulator,
   onOpenLoginModal,
   onOpenReportModal,
+  onOpenServerModal,
   onNavigateHome
 }) => {
   const { user } = useAuth();
@@ -28,6 +30,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       <SecurityNavbar
         onOpenSimulator={onOpenSimulator}
         onOpenLoginModal={onOpenLoginModal}
+        onOpenServerModal={onOpenServerModal}
         onNavigateHome={onNavigateHome}
       />
     );
@@ -38,6 +41,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       <StudentNavbar
         onOpenReportModal={onOpenReportModal}
         onOpenLoginModal={onOpenLoginModal}
+        onOpenServerModal={onOpenServerModal}
         onNavigateHome={onNavigateHome}
       />
     );
@@ -48,6 +52,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       <AdminNavbar
         onOpenSimulator={onOpenSimulator}
         onOpenLoginModal={onOpenLoginModal}
+        onOpenServerModal={onOpenServerModal}
         onNavigateHome={onNavigateHome}
       />
     );

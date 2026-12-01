@@ -215,12 +215,12 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     window.addEventListener('storage', handleStorage);
     document.addEventListener('visibilitychange', handleVisibility);
 
-    // Light polling safety net when WebSocket is not connected (e.g. Vercel standalone / flaky network)
+    // Light polling safety net when WebSocket is not connected (e.g. REST backend or standalone mode)
     const pollInterval = setInterval(() => {
       if (!socketConnected) {
         refreshData();
       }
-    }, 10000);
+    }, 3000);
 
     return () => {
       channel?.close();
