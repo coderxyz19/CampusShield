@@ -90,10 +90,11 @@ export async function testBackendConnection(url: string): Promise<{ ok: boolean;
     const contentType = res.headers.get('content-type') || '';
     if (res.ok && contentType.includes('application/json')) {
       const data = await res.json();
-      if (data?.status === 'ONLINE') {
+      const statusNorm = String(data?.status || '').toLowerCase();
+      if (statusNorm === 'online' || statusNorm === 'ok') {
         return { ok: true, normalizedUrl: clean };
       }
-      return { ok: false, error: `Unexpected JSON from ${clean}/api/health (expected status: "ONLINE").` };
+      return { ok: false, error: `Unexpected JSON from ${clean}/api/health (expected status: "ONLINE" or "ok").` };
     }
     if (res.ok) {
       return {
@@ -174,7 +175,8 @@ export async function ensureBackendOrStandalone(): Promise<boolean> {
         const contentType = res.headers.get('content-type') || '';
         if (res.ok && contentType.includes('application/json')) {
           const data = await res.json();
-          if (data?.status === 'ONLINE') {
+          const statusNorm = String(data?.status || '').toLowerCase();
+          if (statusNorm === 'online' || statusNorm === 'ok') {
             setStandaloneState(false);
             return false;
           }
