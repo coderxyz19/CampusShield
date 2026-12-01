@@ -5,9 +5,13 @@ import { useAuth } from '../context/AuthContext';
 
 interface EmergencyAlertBannerProps {
   onFocusMap?: (lat: number, lng: number) => void;
+  onOpenLoginModal?: () => void;
 }
 
-export const EmergencyAlertBanner: React.FC<EmergencyAlertBannerProps> = ({ onFocusMap }) => {
+export const EmergencyAlertBanner: React.FC<EmergencyAlertBannerProps> = ({
+  onFocusMap,
+  onOpenLoginModal
+}) => {
   const {
     activeAlert,
     resolvedNotice,
@@ -128,18 +132,28 @@ export const EmergencyAlertBanner: React.FC<EmergencyAlertBannerProps> = ({ onFo
               </button>
             )}
 
-            <button
-              onClick={() =>
-                acknowledgeIncident(
-                  activeAlert.incidentId,
-                  `${user?.name || 'Campus User'} acknowledged emergency alert.`
-                )
-              }
-              className="px-3.5 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-xs font-black transition-all shadow-md flex items-center space-x-1 active:scale-95"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Acknowledge</span>
-            </button>
+            {user ? (
+              <button
+                onClick={() =>
+                  acknowledgeIncident(
+                    activeAlert.incidentId,
+                    `${user.name} acknowledged emergency alert.`
+                  )
+                }
+                className="px-3.5 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-xs font-black transition-all shadow-md flex items-center space-x-1 active:scale-95"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Acknowledge</span>
+              </button>
+            ) : onOpenLoginModal ? (
+              <button
+                onClick={onOpenLoginModal}
+                className="px-3.5 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-xs font-black transition-all shadow-md flex items-center space-x-1 active:scale-95"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Sign In to Acknowledge</span>
+              </button>
+            ) : null}
 
             {canTurnOffSos && (
               <button

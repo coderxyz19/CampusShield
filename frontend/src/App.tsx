@@ -59,7 +59,7 @@ const AppContent: React.FC = () => {
       />
 
       {/* Real-time Emergency Alert Banner (Active Across All App Modes) */}
-      <EmergencyAlertBanner />
+      <EmergencyAlertBanner onOpenLoginModal={() => setIsLoginModalOpen(true)} />
 
       {/* In-App PWA Install Banner (Android / Chrome & iOS Safari) */}
       <PwaInstallBanner mode={mode} />
