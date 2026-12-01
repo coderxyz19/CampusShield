@@ -55,14 +55,17 @@ export const ServerConnectionModal: React.FC<ServerConnectionModalProps> = ({ is
 
     const result = await testBackendConnection(clean);
     if (!result.ok) {
+      const isFetchFailure = !result.error || result.error.includes('Failed to fetch');
       setError(
-        `${result.error || 'Cannot reach server.'} On HTTPS (Vercel), use an https:// backend URL (e.g. from cloudflared tunnel --url http://localhost:5000 or Render/Railway) — plain http:// is blocked by the browser.`
+        isFetchFailure
+          ? `${result.error || 'Cannot reach server.'} Ensure backend is running and use an https:// URL (e.g. from cloudflared tunnel --url http://localhost:5000).`
+          : result.error || 'Unable to connect to server.'
       );
       setTesting(false);
       return;
     }
 
-    setSavedBackendUrl(clean);
+    setSavedBackendUrl(result.normalizedUrl || clean);
     setSuccessMsg('Connected! Reloading to sync live alerts across Mobile, Security, and Admin...');
     setTesting(false);
     setTimeout(() => {

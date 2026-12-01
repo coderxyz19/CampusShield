@@ -65,19 +65,43 @@ export function setSavedBackendUrl(url: string): void {
   resetBackendDetection();
 }
 
-export async function testBackendConnection(url: string): Promise<{ ok: boolean; error?: string }> {
-  const clean = url.trim().replace(/\/+$/, '');
-  if (!clean) return { ok: false, error: 'Please enter a valid server URL (e.g. https://...)' };
+export async function testBackendConnection(url: string): Promise<{ ok: boolean; normalizedUrl?: string; error?: string }> {
+  const trimmed = url.trim().replace(/\/+$/, '');
+  if (!trimmed) return { ok: false, error: 'Please enter a valid server URL (e.g. https://...)' };
+
+  let clean = trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    clean = parsed.origin;
+  } catch {
+    return { ok: false, error: 'Invalid URL format. Include https:// (e.g. https://your-tunnel.trycloudflare.com).' };
+  }
+
+  if (typeof window !== 'undefined' && clean === window.location.origin) {
+    return {
+      ok: false,
+      error:
+        'You entered the Vercel frontend URL itself. Paste your backend server URL (e.g. https://....trycloudflare.com from cloudflared, or your Render/Railway backend URL).'
+    };
+  }
+
   try {
     const res = await fetch(`${clean}/api/health`, { headers: { Accept: 'application/json' } });
     const contentType = res.headers.get('content-type') || '';
     if (res.ok && contentType.includes('application/json')) {
       const data = await res.json();
       if (data?.status === 'ONLINE') {
-        return { ok: true };
+        return { ok: true, normalizedUrl: clean };
       }
+      return { ok: false, error: `Unexpected JSON from ${clean}/api/health (expected status: "ONLINE").` };
     }
-    return { ok: false, error: `Server responded with HTTP ${res.status}` };
+    if (res.ok) {
+      return {
+        ok: false,
+        error: `${clean}/api/health returned HTML (${contentType || 'non-JSON'}) instead of CampusShield backend JSON. Make sure you pasted the backend tunnel/server URL (port 5000), not a web/frontend page.`
+      };
+    }
+    return { ok: false, error: `Server at ${clean} responded with HTTP ${res.status}` };
   } catch (err: any) {
     return { ok: false, error: err?.message || 'Unable to reach backend server' };
   }
