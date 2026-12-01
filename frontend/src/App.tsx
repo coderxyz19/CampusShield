@@ -83,6 +83,7 @@ const AppContent: React.FC = () => {
           <ModeLandingHub
             onSelectMode={targetMode => switchMode(targetMode)}
             onOpenSimulator={() => setIsSimulatorOpen(true)}
+            onOpenLoginModal={() => setIsLoginModalOpen(true)}
           />
         )}
       </main>

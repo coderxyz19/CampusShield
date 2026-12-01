@@ -23,8 +23,12 @@ export default defineConfig(({ mode }) => {
           cleanupOutdatedCaches: true,
           runtimeCaching: [
             {
-              // Real-time Emergency APIs: Network-first with fast timeout & offline cache fallback
-              urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
+              // Read-only Emergency APIs (never cache auth or health endpoints): Network-first with fast timeout & offline cache fallback
+              urlPattern: ({ url, request }) =>
+                request.method === 'GET' &&
+                url.pathname.startsWith('/api/') &&
+                !url.pathname.startsWith('/api/auth/') &&
+                !url.pathname.startsWith('/api/health'),
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'campus-shield-api-cache',

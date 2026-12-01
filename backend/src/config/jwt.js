@@ -8,6 +8,7 @@ export function generateToken(user) {
     {
       id: user.id,
       email: user.email,
+      college_id: user.college_id,
       name: user.name,
       role: user.role,
       zone: user.zone,

@@ -57,7 +57,9 @@ export const StudentView: React.FC = () => {
           <div>
             <h1 className="text-base font-black text-white">CampusShield Student SOS</h1>
             <p className="text-xs text-slate-400">
-              Welcome, <strong className="text-slate-200">{user?.name}</strong> ({user?.zone || 'Hostel Zone'})
+              Welcome, <strong className="text-slate-200">{user?.name}</strong>{' '}
+              {user?.college_id ? <span className="font-mono text-emerald-300">({user.college_id})</span> : null} •{' '}
+              {user?.zone || 'Hostel Zone'}
             </p>
           </div>
         </div>

@@ -10,7 +10,7 @@ const router = Router();
  */
 router.get('/', authenticate, requireRole(['admin']), (req, res) => {
   const { role, zone } = req.query;
-  let sql = 'SELECT id, name, email, role, phone, badge_number, department, zone, created_at FROM users WHERE 1=1';
+  let sql = 'SELECT id, name, email, college_id, role, phone, badge_number, department, zone, created_at FROM users WHERE 1=1';
   const params = [];
 
   if (role) {
@@ -55,7 +55,7 @@ router.patch('/:id/role', authenticate, requireRole(['admin']), (req, res) => {
     [role, badgeNumber, department, zone, userId]
   );
 
-  const updatedUser = db.get('SELECT id, name, email, role, phone, badge_number, department, zone FROM users WHERE id = ?', [userId]);
+  const updatedUser = db.get('SELECT id, name, email, college_id, role, phone, badge_number, department, zone FROM users WHERE id = ?', [userId]);
 
   // Audit log
   db.run(

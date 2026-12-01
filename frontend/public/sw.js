@@ -7,7 +7,7 @@
  * - Unified Campus Hub (/)
  */
 
-const CACHE_NAME = 'campus-shield-pwa-v2';
+const CACHE_NAME = 'campus-shield-pwa-v3';
 
 const STATIC_PRECACHE = [
   '/',
@@ -66,8 +66,16 @@ self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
 
-  // 1. Bypass WebSockets and non-GET requests
-  if (request.method !== 'GET' || url.pathname.startsWith('/socket.io')) {
+  // 1. Bypass WebSockets, non-GET requests, auth/health endpoints, and Vite dev modules
+  if (
+    request.method !== 'GET' ||
+    url.pathname.startsWith('/socket.io') ||
+    url.pathname.startsWith('/api/auth/') ||
+    url.pathname.startsWith('/api/health') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/')
+  ) {
     return;
   }
 
@@ -90,8 +98,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. API Requests: Network-first with offline JSON fallback
-  if (url.pathname.startsWith('/api/')) {
+  // 3. Read-only API Requests (excluding auth): Network-first with offline JSON fallback
+  if (url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/auth/')) {
     event.respondWith(
       fetch(request).then((networkResponse) => {
         if (networkResponse && networkResponse.status === 200) {

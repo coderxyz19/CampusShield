@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
 import type { Incident, PanicButtonDevice, EmergencyAlertPayload } from '../types';
-import { api, resolveBackendUrl } from '../services/api';
+import { api, resolveBackendUrl, ensureBackendOrStandalone } from '../services/api';
 import {
   startEmergencySiren,
   stopEmergencySiren,
@@ -86,111 +86,123 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, []);
 
-  // Socket.IO Setup
+  // Socket.IO Setup (skipped when running in standalone browser mode without a backend)
   useEffect(() => {
-    const backendOrigin = resolveBackendUrl() || undefined;
+    let socket: Socket | null = null;
+    let isCancelled = false;
 
-    const socket: Socket = backendOrigin
-      ? io(backendOrigin, {
-          auth: { token: token || undefined },
-          transports: ['websocket', 'polling']
-        })
-      : io({
-          auth: { token: token || undefined },
-          transports: ['websocket', 'polling']
-        });
+    ensureBackendOrStandalone().then(useLocal => {
+      if (isCancelled || useLocal) {
+        return;
+      }
 
-    socket.on('connect', () => {
-      setSocketConnected(true);
-      if (user) {
-        socket.emit('join:role', user.role);
-        if (user.zone) {
-          socket.emit('join:zone', user.zone);
+      const backendOrigin = resolveBackendUrl() || undefined;
+
+      socket = backendOrigin
+        ? io(backendOrigin, {
+            auth: { token: token || undefined },
+            transports: ['websocket', 'polling']
+          })
+        : io({
+            auth: { token: token || undefined },
+            transports: ['websocket', 'polling']
+          });
+
+      socket.on('connect', () => {
+        setSocketConnected(true);
+        if (user) {
+          socket?.emit('join:role', user.role);
+          if (user.zone) {
+            socket?.emit('join:zone', user.zone);
+          }
         }
-      }
-    });
+      });
 
-    socket.on('disconnect', () => {
-      setSocketConnected(false);
-    });
+      socket.on('disconnect', () => {
+        setSocketConnected(false);
+      });
 
-    // High priority emergency alert
-    socket.on('emergency:alert', (alert: EmergencyAlertPayload) => {
-      console.log('🚨 Incoming emergency alert:', alert);
-      setActiveAlert(alert);
-      setNotificationHistory(prev => [alert, ...prev.slice(0, 19)]);
+      // High priority emergency alert
+      socket.on('emergency:alert', (alert: EmergencyAlertPayload) => {
+        console.log('🚨 Incoming emergency alert:', alert);
+        setActiveAlert(alert);
+        setNotificationHistory(prev => [alert, ...prev.slice(0, 19)]);
 
-      // Start siren sound and trigger desktop push
-      if (!isMuted()) {
-        startEmergencySiren();
-        setIsSirenPlaying(true);
-      }
+        // Start siren sound and trigger desktop push
+        if (!isMuted()) {
+          startEmergencySiren();
+          setIsSirenPlaying(true);
+        }
 
-      triggerDesktopNotification(
-        alert.title,
-        `Emergency at ${alert.location} (${alert.deviceId}). Stay alert!`,
-        alert.incidentId
-      );
+        triggerDesktopNotification(
+          alert.title,
+          `Emergency at ${alert.location} (${alert.deviceId}). Stay alert!`,
+          alert.incidentId
+        );
 
-      refreshData();
-    });
+        refreshData();
+      });
 
-    // New emergency broadcast
-    socket.on('emergency:new', (alert: EmergencyAlertPayload) => {
-      setActiveAlert(alert);
-      setNotificationHistory(prev => [alert, ...prev.slice(0, 19)]);
-      if (!isMuted()) {
-        startEmergencySiren();
-        setIsSirenPlaying(true);
-      }
-      refreshData();
-    });
+      // New emergency broadcast
+      socket.on('emergency:new', (alert: EmergencyAlertPayload) => {
+        setActiveAlert(alert);
+        setNotificationHistory(prev => [alert, ...prev.slice(0, 19)]);
+        if (!isMuted()) {
+          startEmergencySiren();
+          setIsSirenPlaying(true);
+        }
+        refreshData();
+      });
 
-    // Status change
-    socket.on('emergency:status_change', (payload: any) => {
-      console.log('Incident status change:', payload);
-      refreshData();
+      // Status change
+      socket.on('emergency:status_change', (payload: any) => {
+        console.log('Incident status change:', payload);
+        refreshData();
 
-      // If resolved or false alarm, stop the loud siren
-      if (['RESOLVED', 'FALSE_ALARM'].includes(payload.status)) {
-        stopEmergencySiren();
-        setIsSirenPlaying(false);
-      }
-    });
+        // If resolved or false alarm, stop the loud siren
+        if (['RESOLVED', 'FALSE_ALARM'].includes(payload.status)) {
+          stopEmergencySiren();
+          setIsSirenPlaying(false);
+        }
+      });
 
-    // Hardware buzzer state
-    socket.on('device:buzzer_state', ({ deviceId, buzzerActive }: { deviceId: string; buzzerActive: boolean }) => {
-      setActiveBuzzers(prev => ({ ...prev, [deviceId]: buzzerActive }));
-      if (buzzerActive) {
-        playHardwareBuzzerBeep();
-      }
-    });
+      // Hardware buzzer state
+      socket.on('device:buzzer_state', ({ deviceId, buzzerActive }: { deviceId: string; buzzerActive: boolean }) => {
+        setActiveBuzzers(prev => ({ ...prev, [deviceId]: buzzerActive }));
+        if (buzzerActive) {
+          playHardwareBuzzerBeep();
+        }
+      });
 
-    // Telemetry heartbeat
-    socket.on('device:heartbeat', (telemetry: any) => {
-      setAllDevices(prev =>
-        prev.map(d =>
-          d.id === telemetry.deviceId
-            ? {
-                ...d,
-                status: telemetry.status,
-                battery_level: telemetry.batteryLevel,
-                signal_strength: telemetry.signalStrength,
-                last_heartbeat: telemetry.lastHeartbeat
-              }
-            : d
-        )
-      );
-    });
+      // Telemetry heartbeat
+      socket.on('device:heartbeat', (telemetry: any) => {
+        setAllDevices(prev =>
+          prev.map(d =>
+            d.id === telemetry.deviceId
+              ? {
+                  ...d,
+                  status: telemetry.status,
+                  battery_level: telemetry.batteryLevel,
+                  signal_strength: telemetry.signalStrength,
+                  last_heartbeat: telemetry.lastHeartbeat
+                }
+              : d
+          )
+        );
+      });
 
-    // Offline alert
-    socket.on('device:offline_alert', (payload: any) => {
-      console.warn('Device offline:', payload);
-      refreshData();
+      // Offline alert
+      socket.on('device:offline_alert', (payload: any) => {
+        console.warn('Device offline:', payload);
+        refreshData();
+      });
     });
 
     return () => {
-      socket.disconnect();
+      isCancelled = true;
+      if (socket) {
+        socket.disconnect();
+      }
     };
   }, [user, token, refreshData]);
 

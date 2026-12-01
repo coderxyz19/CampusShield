@@ -3,30 +3,33 @@ import {
   ShieldAlert,
   Shield,
   Siren,
-  HeartHandshake,
   ArrowRight,
-  Terminal,
   Activity,
   Cpu,
-  MapPin,
-  Lock,
   Radio,
-  ExternalLink
+  IdCard,
+  LogOut,
+  UserCheck
 } from 'lucide-react';
 import { useEmergency } from '../context/EmergencyContext';
+import { useAuth } from '../context/AuthContext';
+import { isStandaloneMode } from '../services/api';
 import type { AppMode } from '../config/appMode';
-import { MODES_CONFIG } from '../config/appMode';
 
 interface ModeLandingHubProps {
   onSelectMode: (mode: AppMode) => void;
   onOpenSimulator: () => void;
+  onOpenLoginModal: () => void;
 }
 
 export const ModeLandingHub: React.FC<ModeLandingHubProps> = ({
   onSelectMode,
-  onOpenSimulator
+  onOpenSimulator,
+  onOpenLoginModal
 }) => {
   const { allDevices, activeIncidents, socketConnected } = useEmergency();
+  const { user, logout } = useAuth();
+  const standalone = isStandaloneMode();
 
   const activeEmergencies = activeIncidents.filter(i =>
     ['ACTIVE', 'ACKNOWLEDGED', 'RESPONDING'].includes(i.status)
@@ -53,8 +56,8 @@ export const ModeLandingHub: React.FC<ModeLandingHubProps> = ({
         {/* Live System Status Strip */}
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2 text-xs font-mono text-slate-400">
           <span className="flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-slate-900 border border-slate-800">
-            <Radio className={`w-3.5 h-3.5 ${socketConnected ? 'text-emerald-400 animate-pulse' : 'text-amber-400'}`} />
-            <span>WebSocket: {socketConnected ? 'ONLINE' : 'CONNECTING'}</span>
+            <Radio className={`w-3.5 h-3.5 ${socketConnected ? 'text-emerald-400 animate-pulse' : standalone ? 'text-indigo-400' : 'text-amber-400'}`} />
+            <span>{standalone ? 'Mode: STANDALONE BROWSER' : `WebSocket: ${socketConnected ? 'ONLINE' : 'CONNECTING'}`}</span>
           </span>
           <span className="flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-slate-900 border border-slate-800">
             <Cpu className="w-3.5 h-3.5 text-indigo-400" />
@@ -67,6 +70,49 @@ export const ModeLandingHub: React.FC<ModeLandingHubProps> = ({
           }`}>
             <span>Emergencies: {activeEmergencies.length} Active</span>
           </span>
+        </div>
+
+        {/* College ID Authentication Banner */}
+        <div className="pt-2">
+          {user ? (
+            <div className="inline-flex flex-wrap items-center justify-center gap-3 px-4 py-2.5 rounded-2xl bg-slate-900/90 border border-emerald-700/50 text-xs shadow-lg">
+              <div className="flex items-center space-x-2 text-emerald-300 font-semibold">
+                <UserCheck className="w-4 h-4 text-emerald-400" />
+                <span>
+                  Signed in as <strong className="text-white">{user.name}</strong>
+                </span>
+                <span className="font-mono px-2 py-0.5 rounded bg-slate-800 text-indigo-300 border border-slate-700">
+                  ID: {user.college_id || user.badge_number || user.email}
+                </span>
+                <span className="font-mono uppercase px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">
+                  {user.role}
+                </span>
+              </div>
+              <div className="flex items-center space-x-2">
+                <button
+                  onClick={onOpenLoginModal}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold border border-slate-700"
+                >
+                  Switch ID
+                </button>
+                <button
+                  onClick={logout}
+                  className="px-2.5 py-1 rounded-lg bg-red-950/60 hover:bg-red-900/60 text-red-300 font-semibold border border-red-800/60 flex items-center space-x-1"
+                >
+                  <LogOut className="w-3 h-3" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              onClick={onOpenLoginModal}
+              className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-950/70 transition-all"
+            >
+              <IdCard className="w-4 h-4" />
+              <span>Sign In or Register with Your College ID (Student / Security / Admin)</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -101,8 +147,8 @@ export const ModeLandingHub: React.FC<ModeLandingHubProps> = ({
             <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/80 text-xs space-y-1.5 text-slate-300 font-mono">
               <div className="text-[11px] text-slate-500 uppercase tracking-wider font-bold">Access & Role Guard</div>
               <div>Allowed: <span className="text-indigo-400 font-bold">role: 'admin'</span></div>
-              <div>Demo Account: <span className="text-slate-200">admin@campus.edu</span></div>
-              <div>Identity: <span className="text-slate-200">Dr. Robert Hayes (ADM-001)</span></div>
+              <div>Login: <span className="text-slate-200">Your Admin College ID</span></div>
+              <div>Demo ID: <span className="text-slate-200">ADM-001 (Dr. Robert Hayes)</span></div>
             </div>
           </div>
 
@@ -146,8 +192,8 @@ export const ModeLandingHub: React.FC<ModeLandingHubProps> = ({
             <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/80 text-xs space-y-1.5 text-slate-300 font-mono">
               <div className="text-[11px] text-slate-500 uppercase tracking-wider font-bold">Access & Role Guard</div>
               <div>Allowed: <span className="text-red-400 font-bold">role: 'security', 'admin'</span></div>
-              <div>Demo Account: <span className="text-slate-200">security@campus.edu</span></div>
-              <div>Identity: <span className="text-slate-200">Officer Marcus Vance (SEC-101)</span></div>
+              <div>Login: <span className="text-slate-200">Your Security College ID</span></div>
+              <div>Demo ID: <span className="text-slate-200">SEC-101 (Officer Marcus Vance)</span></div>
             </div>
           </div>
 
@@ -191,8 +237,8 @@ export const ModeLandingHub: React.FC<ModeLandingHubProps> = ({
             <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/80 text-xs space-y-1.5 text-slate-300 font-mono">
               <div className="text-[11px] text-slate-500 uppercase tracking-wider font-bold">Access & Role Guard</div>
               <div>Allowed: <span className="text-emerald-400 font-bold">role: 'student', 'faculty'</span></div>
-              <div>Demo Account: <span className="text-slate-200">student@campus.edu</span></div>
-              <div>Identity: <span className="text-slate-200">Priya Patel (STU-2024-512)</span></div>
+              <div>Login: <span className="text-slate-200">Your Student College ID</span></div>
+              <div>Demo ID: <span className="text-slate-200">STU-2024-512 (Priya Patel)</span></div>
             </div>
           </div>
 

@@ -729,7 +729,9 @@ export const AdminDashboard: React.FC = () => {
                     </div>
                     <div>
                       <h4 className="text-sm font-bold text-white leading-tight">{u.name}</h4>
-                      <p className="text-xs text-slate-400 truncate max-w-[170px]">{u.email}</p>
+                      <p className="text-xs text-slate-400 truncate max-w-[170px] font-mono">
+                        {u.college_id || u.badge_number || u.email}
+                      </p>
                     </div>
                   </div>
                   <span className="text-[10px] font-mono uppercase font-bold px-2 py-0.5 rounded bg-slate-800 text-indigo-400 border border-slate-700">
@@ -738,7 +740,7 @@ export const AdminDashboard: React.FC = () => {
                 </div>
 
                 <div className="text-xs text-slate-400 space-y-1 pt-1 border-t border-slate-800">
-                  <div>Badge: <strong className="text-slate-200 font-mono">{u.badge_number || 'N/A'}</strong></div>
+                  <div>College ID: <strong className="text-slate-200 font-mono">{u.college_id || u.badge_number || 'N/A'}</strong></div>
                   <div>Department: <span className="text-slate-200">{u.department || 'General Campus'}</span></div>
                   <div>Zone: <span className="text-slate-200">{u.zone}</span></div>
                 </div>

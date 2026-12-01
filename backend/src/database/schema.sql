@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,
     name VARCHAR(150) NOT NULL,
     email VARCHAR(255) UNIQUE NOT NULL,
+    college_id VARCHAR(80),
     password VARCHAR(255) NOT NULL,
     role VARCHAR(30) NOT NULL DEFAULT 'student' CHECK (role IN ('student', 'faculty', 'security', 'admin')),
     phone VARCHAR(30),
@@ -14,6 +15,10 @@ CREATE TABLE IF NOT EXISTS users (
     fcm_token TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_college_id_role
+    ON users (LOWER(college_id), role)
+    WHERE college_id IS NOT NULL AND college_id <> '';
 
 CREATE TABLE IF NOT EXISTS devices (
     id VARCHAR(50) PRIMARY KEY, -- PB001, PB002, etc.

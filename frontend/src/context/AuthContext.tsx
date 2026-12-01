@@ -7,8 +7,17 @@ interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
-  login: (email: string, pass: string) => Promise<void>;
-  register: (data: any) => Promise<void>;
+  login: (identifier: string, pass: string, role?: string) => Promise<void>;
+  register: (data: {
+    name: string;
+    collegeId: string;
+    email?: string;
+    password: string;
+    role: User['role'];
+    phone?: string;
+    department?: string;
+    zone?: string;
+  }) => Promise<void>;
   logout: () => void;
   switchDemoRole: (role: 'admin' | 'security' | 'student') => Promise<void>;
 }
@@ -22,26 +31,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     async function loadUser() {
-      const activeMode = resolveCurrentMode();
       const fixedTarget = getBuildTargetMode();
 
-      // Determine default demo credentials for the mode
-      let defaultCreds = { email: 'admin@campus.edu', password: 'Admin@123' };
-      if (activeMode === 'security') {
-        defaultCreds = { email: 'security@campus.edu', password: 'Security@123' };
-      } else if (activeMode === 'student') {
-        defaultCreds = { email: 'student@campus.edu', password: 'Campus@123' };
-      }
-
       if (!token) {
-        try {
-          const res = await api.login(defaultCreds);
-          localStorage.setItem('cs_token', res.token);
-          setToken(res.token);
-          setUser(res.user);
-        } catch (e) {
-          console.warn('Auto-login fallback skipped:', e);
-        }
+        setUser(null);
         setIsLoading(false);
         return;
       }
@@ -50,15 +43,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const { user: profile } = await api.getMe();
 
         // If locked to a fixed build target (e.g. VITE_APP_MODE=admin),
-        // ensure existing cached user matches the target allowed roles!
+        // ensure existing cached user matches the target allowed roles.
         if (fixedTarget !== 'all') {
           const config = MODES_CONFIG[fixedTarget];
           if (!config.allowedRoles.includes(profile.role)) {
-            console.log(`[Auth] User role '${profile.role}' does not match fixed mode '${fixedTarget}'. Auto-switching...`);
-            const res = await api.login(defaultCreds);
-            localStorage.setItem('cs_token', res.token);
-            setToken(res.token);
-            setUser(res.user);
+            console.log(`[Auth] User role '${profile.role}' does not match fixed mode '${fixedTarget}'. Clearing session.`);
+            localStorage.removeItem('cs_token');
+            setToken(null);
+            setUser(null);
             setIsLoading(false);
             return;
           }
@@ -78,10 +70,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     loadUser();
   }, [token]);
 
-  const login = async (email: string, pass: string) => {
+  const login = async (identifier: string, pass: string, role?: string) => {
     setIsLoading(true);
     try {
-      const res = await api.login({ email, password: pass });
+      const res = await api.login({ identifier, password: pass, role });
       localStorage.setItem('cs_token', res.token);
       setToken(res.token);
       setUser(res.user);
@@ -90,7 +82,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const register = async (data: any) => {
+  const register = async (data: {
+    name: string;
+    collegeId: string;
+    email?: string;
+    password: string;
+    role: User['role'];
+    phone?: string;
+    department?: string;
+    zone?: string;
+  }) => {
     setIsLoading(true);
     try {
       const res = await api.register(data);
@@ -112,11 +113,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const switchDemoRole = async (targetRole: 'admin' | 'security' | 'student') => {
     setIsLoading(true);
     try {
-      let credentials = { email: 'admin@campus.edu', password: 'Admin@123' };
+      let credentials = { identifier: 'ADM-001', password: 'Admin@123', role: 'admin' };
       if (targetRole === 'security') {
-        credentials = { email: 'security@campus.edu', password: 'Security@123' };
+        credentials = { identifier: 'SEC-101', password: 'Security@123', role: 'security' };
       } else if (targetRole === 'student') {
-        credentials = { email: 'student@campus.edu', password: 'Campus@123' };
+        credentials = { identifier: 'STU-2024-512', password: 'Campus@123', role: 'student' };
       }
 
       const res = await api.login(credentials);

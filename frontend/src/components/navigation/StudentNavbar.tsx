@@ -151,7 +151,7 @@ export const StudentNavbar: React.FC<StudentNavbarProps> = ({
                   <div className="hidden lg:block text-left text-xs">
                     <p className="font-semibold text-slate-200 truncate max-w-[120px]">{user.name}</p>
                     <p className="text-[10px] text-emerald-400 uppercase tracking-wider font-mono">
-                      {user.zone || 'Central Campus'}
+                      {user.college_id || user.badge_number || user.zone || 'Central Campus'}
                     </p>
                   </div>
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
@@ -161,10 +161,12 @@ export const StudentNavbar: React.FC<StudentNavbarProps> = ({
                   <div className="absolute right-0 mt-2 w-60 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl p-2 z-50">
                     <div className="px-3 py-2 border-b border-slate-800 text-xs">
                       <p className="font-bold text-white">{user.name}</p>
-                      <p className="text-slate-400 text-[11px] truncate">{user.email}</p>
+                      <p className="text-slate-400 text-[11px] truncate font-mono">
+                        ID: {user.college_id || user.badge_number || user.email}
+                      </p>
                       <div className="mt-1 flex items-center space-x-1.5">
                         <span className="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono text-[10px]">
-                          {user.department || 'Student'}
+                          {user.department || user.role.toUpperCase()}
                         </span>
                         <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[10px]">
                           {user.zone}
@@ -172,7 +174,17 @@ export const StudentNavbar: React.FC<StudentNavbarProps> = ({
                       </div>
                     </div>
 
-                    <div className="pt-2">
+                    <div className="pt-2 space-y-1">
+                      <button
+                        onClick={() => {
+                          setShowUserDropdown(false);
+                          onOpenLoginModal();
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs rounded hover:bg-slate-800 text-emerald-300 flex items-center space-x-2"
+                      >
+                        <Shield className="w-3.5 h-3.5" />
+                        <span>Switch College ID / Role</span>
+                      </button>
                       <button
                         onClick={() => {
                           logout();

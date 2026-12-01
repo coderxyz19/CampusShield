@@ -83,9 +83,9 @@ export async function seedData() {
 
   for (const u of users) {
     db.run(
-      `INSERT INTO users (name, email, password, role, phone, badge_number, department, zone)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [u.name, u.email, u.password, u.role, u.phone, u.badge_number, u.department, u.zone]
+      `INSERT INTO users (name, email, college_id, password, role, phone, badge_number, department, zone)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [u.name, u.email, u.badge_number, u.password, u.role, u.phone, u.badge_number, u.department, u.zone]
     );
   }
 

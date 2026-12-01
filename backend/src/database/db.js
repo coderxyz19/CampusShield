@@ -47,6 +47,7 @@ export function initDatabase() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       email TEXT UNIQUE NOT NULL,
+      college_id TEXT,
       password TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'student' CHECK (role IN ('student', 'faculty', 'security', 'admin')),
       phone TEXT,
@@ -173,6 +174,25 @@ export function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_devices_zone ON devices(zone);
     CREATE INDEX IF NOT EXISTS idx_incidents_status ON incidents(status);
     CREATE INDEX IF NOT EXISTS idx_incidents_activated_at ON incidents(activated_at);
+  `);
+
+  // Safe migration for existing SQLite databases missing college_id
+  const userColumns = sqliteDb.prepare('PRAGMA table_info(users)').all();
+  if (!userColumns.some(col => col.name === 'college_id')) {
+    sqliteDb.exec('ALTER TABLE users ADD COLUMN college_id TEXT;');
+    console.log('[Database] Migrated users table: added college_id column.');
+  }
+
+  sqliteDb.exec(`
+    UPDATE users
+    SET college_id = badge_number
+    WHERE (college_id IS NULL OR college_id = '')
+      AND badge_number IS NOT NULL
+      AND badge_number != '';
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_users_college_id_role
+      ON users(LOWER(college_id), role)
+      WHERE college_id IS NOT NULL AND college_id != '';
   `);
 
   console.log('[Database] Tables and indexes verified successfully.');

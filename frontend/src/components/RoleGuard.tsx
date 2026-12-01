@@ -50,20 +50,21 @@ export const RoleGuard: React.FC<RoleGuardProps> = ({
             </p>
           </div>
 
-          <div className="space-y-2 pt-2">
+          <div className="space-y-2.5 pt-2">
             <button
-              onClick={() => switchDemoRole(mode === 'admin' ? 'admin' : mode === 'security' ? 'security' : 'student')}
+              onClick={onOpenLoginModal}
               className="w-full py-3 rounded-2xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-bold text-xs shadow-lg shadow-indigo-950/60 flex items-center justify-center space-x-2 transition-all"
             >
-              <UserCheck className="w-4 h-4" />
-              <span>Sign In as {modeConfig.defaultName} ({modeConfig.defaultBadge})</span>
+              <KeyRound className="w-4 h-4" />
+              <span>Sign In / Register with College ID</span>
             </button>
 
             <button
-              onClick={onOpenLoginModal}
-              className="w-full py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition-colors"
+              onClick={() => switchDemoRole(mode === 'admin' ? 'admin' : mode === 'security' ? 'security' : 'student')}
+              className="w-full py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 flex items-center justify-center space-x-2 transition-colors"
             >
-              Sign In with Custom Credentials
+              <UserCheck className="w-4 h-4" />
+              <span>Try Demo Account ({modeConfig.defaultBadge})</span>
             </button>
           </div>
         </div>
@@ -94,7 +95,11 @@ export const RoleGuard: React.FC<RoleGuardProps> = ({
               Access Restricted to {modeConfig.name}
             </h2>
             <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-              You are currently logged in as <strong className="text-white">{user.name}</strong> with role{' '}
+              You are currently logged in as <strong className="text-white">{user.name}</strong>
+              {user.college_id ? (
+                <span className="font-mono text-slate-300"> ({user.college_id})</span>
+              ) : null}{' '}
+              with role{' '}
               <span className="font-mono px-1.5 py-0.5 rounded bg-slate-800 text-yellow-300 border border-slate-700 uppercase text-[11px]">
                 {user.role}
               </span>
@@ -106,24 +111,25 @@ export const RoleGuard: React.FC<RoleGuardProps> = ({
           <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 text-left text-xs space-y-2 text-slate-300 font-mono">
             <div className="text-slate-500 uppercase tracking-widest text-[10px] font-bold">Security Audit Log</div>
             <div className="text-[11px]">Target App Mode: <span className="text-indigo-400">{mode.toUpperCase()}</span></div>
+            <div className="text-[11px]">College ID: <span className="text-slate-200">{user.college_id || user.badge_number || user.email}</span></div>
             <div className="text-[11px]">Your Account Role: <span className="text-red-400">{user.role.toUpperCase()}</span></div>
             <div className="text-[11px]">Required Roles: <span className="text-emerald-400">{modeConfig.allowedRoles.join(' / ').toUpperCase()}</span></div>
           </div>
 
           <div className="space-y-2 pt-1">
             <button
-              onClick={() => switchDemoRole(mode === 'admin' ? 'admin' : 'security')}
+              onClick={onOpenLoginModal}
               className="w-full py-3 rounded-2xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow-lg shadow-red-900/40 flex items-center justify-center space-x-2 transition-all"
             >
               <KeyRound className="w-4 h-4" />
-              <span>Switch to Authorized {mode.toUpperCase()} Account</span>
+              <span>Sign In / Register {mode.toUpperCase()} College ID</span>
             </button>
 
             <button
-              onClick={onOpenLoginModal}
+              onClick={() => switchDemoRole(mode === 'admin' ? 'admin' : mode === 'security' ? 'security' : 'student')}
               className="w-full py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition-colors"
             >
-              Sign In with Authorized Credentials
+              Switch to Demo {mode.toUpperCase()} Account ({modeConfig.defaultBadge})
             </button>
 
             {onSwitchMode && (

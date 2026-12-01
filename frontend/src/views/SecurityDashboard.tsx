@@ -84,7 +84,7 @@ export const SecurityDashboard: React.FC = () => {
                 SOC COMMAND OPERATIONAL
               </span>
               <span className="text-xs text-slate-300 font-mono">
-                Officer {user?.name || 'Vance'} (Badge: {user?.badge_number || 'SEC-101'})
+                Officer {user?.name || 'Vance'} (ID: {user?.college_id || user?.badge_number || 'SEC-101'})
               </span>
             </div>
             <h2 className="text-xl sm:text-2xl font-black tracking-tight mt-1">

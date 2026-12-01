@@ -9,6 +9,20 @@ import type {
   CampusGuideline,
   SystemStats
 } from '../types';
+import { localFallbackApi } from './localFallback';
+
+let standaloneMode: boolean | null = null;
+let probePromise: Promise<boolean> | null = null;
+
+function isLocalhostHost(): boolean {
+  if (typeof window === 'undefined') return true;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+}
+
+export function isStandaloneMode(): boolean {
+  return standaloneMode === true;
+}
 
 export function resolveBackendUrl(): string {
   if (typeof window === 'undefined') return '';
@@ -40,6 +54,48 @@ export function getApiBaseUrl(): string {
   return backend ? `${backend}/api` : '/api';
 }
 
+/**
+ * Checks whether a live backend API is reachable.
+ * On remote static hosts (e.g. Vercel) without a configured backend URL,
+ * automatically enables standalone browser persistence when /api/health is unavailable.
+ */
+export async function ensureBackendOrStandalone(): Promise<boolean> {
+  if (standaloneMode !== null) return standaloneMode;
+
+  const hasExplicitBackend =
+    typeof window !== 'undefined' &&
+    Boolean(localStorage.getItem('cs_backend_url') || import.meta.env.VITE_BACKEND_URL);
+
+  if (isLocalhostHost() || hasExplicitBackend) {
+    standaloneMode = false;
+    return false;
+  }
+
+  if (!probePromise) {
+    probePromise = (async () => {
+      try {
+        const res = await fetch(`${getApiBaseUrl()}/health`, {
+          headers: { Accept: 'application/json' }
+        });
+        const contentType = res.headers.get('content-type') || '';
+        if (res.ok && contentType.includes('application/json')) {
+          const data = await res.json();
+          if (data?.status === 'ONLINE') {
+            standaloneMode = false;
+            return false;
+          }
+        }
+      } catch {
+        // No backend reachable on static host
+      }
+      standaloneMode = true;
+      return true;
+    })();
+  }
+
+  return probePromise;
+}
+
 function getAuthHeader(): Record<string, string> {
   const token = localStorage.getItem('cs_token');
   return token ? { Authorization: `Bearer ${token}` } : {};
@@ -61,9 +117,14 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   if (!res.ok) {
     let errorMsg = 'An error occurred';
     try {
-      const errorData = await res.json();
-      errorMsg = errorData.error || errorMsg;
-    } catch (e) {
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const errorData = await res.json();
+        errorMsg = errorData.error || errorMsg;
+      } else {
+        errorMsg = res.statusText || `HTTP ${res.status}`;
+      }
+    } catch {
       errorMsg = res.statusText || errorMsg;
     }
     throw new Error(errorMsg);
@@ -72,91 +133,173 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   return res.json();
 }
 
+async function withFallback<T>(remoteCall: () => Promise<T>, localCall: () => Promise<T>): Promise<T> {
+  const useLocal = await ensureBackendOrStandalone();
+  if (useLocal) {
+    return localCall();
+  }
+  return remoteCall();
+}
+
 export const api = {
   // Auth
-  login: (credentials: any) =>
-    request<{ token: string; user: User }>('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify(credentials)
-    }),
+  login: (credentials: {
+    identifier?: string;
+    collegeId?: string;
+    email?: string;
+    password: string;
+    role?: string;
+  }) =>
+    withFallback(
+      () =>
+        request<{ token: string; user: User }>('/auth/login', {
+          method: 'POST',
+          body: JSON.stringify(credentials)
+        }),
+      () => localFallbackApi.login(credentials)
+    ),
 
-  register: (userData: any) =>
-    request<{ token: string; user: User }>('/auth/register', {
-      method: 'POST',
-      body: JSON.stringify(userData)
-    }),
+  register: (userData: {
+    name: string;
+    collegeId?: string;
+    email?: string;
+    password: string;
+    role?: User['role'];
+    phone?: string;
+    badgeNumber?: string;
+    department?: string;
+    zone?: string;
+  }) =>
+    withFallback(
+      () =>
+        request<{ token: string; user: User }>('/auth/register', {
+          method: 'POST',
+          body: JSON.stringify(userData)
+        }),
+      () => localFallbackApi.register(userData)
+    ),
 
-  getMe: () => request<{ user: User }>('/auth/me'),
+  getMe: () => withFallback(() => request<{ user: User }>('/auth/me'), () => localFallbackApi.getMe()),
 
   updateMyZone: (zone: string, fcmToken?: string) =>
-    request<{ user: User }>('/auth/me/zone', {
-      method: 'PATCH',
-      body: JSON.stringify({ zone, fcmToken })
-    }),
+    withFallback(
+      () =>
+        request<{ user: User }>('/auth/me/zone', {
+          method: 'PATCH',
+          body: JSON.stringify({ zone, fcmToken })
+        }),
+      () => localFallbackApi.updateMyZone(zone)
+    ),
 
   // Devices
   getDevices: (params?: { status?: string; zone?: string }) => {
     const query = new URLSearchParams(params as any).toString();
-    return request<{ devices: PanicButtonDevice[] }>(`/devices${query ? `?${query}` : ''}`);
+    return withFallback(
+      () => request<{ devices: PanicButtonDevice[] }>(`/devices${query ? `?${query}` : ''}`),
+      () => localFallbackApi.getDevices(params)
+    );
   },
 
-  getDevice: (id: string) => request<{ device: PanicButtonDevice }>(`/devices/${id}`),
+  getDevice: (id: string) =>
+    withFallback(
+      () => request<{ device: PanicButtonDevice }>(`/devices/${id}`),
+      () => localFallbackApi.getDevice(id)
+    ),
 
   createDevice: (deviceData: Partial<PanicButtonDevice>) =>
-    request<{ message: string; device: PanicButtonDevice; apiKey: string }>('/devices', {
-      method: 'POST',
-      body: JSON.stringify(deviceData)
-    }),
+    withFallback(
+      () =>
+        request<{ message: string; device: PanicButtonDevice; apiKey: string }>('/devices', {
+          method: 'POST',
+          body: JSON.stringify(deviceData)
+        }),
+      () => localFallbackApi.createDevice(deviceData)
+    ),
 
   updateDevice: (id: string, updates: Partial<PanicButtonDevice>) =>
-    request<{ message: string; device: PanicButtonDevice }>(`/devices/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(updates)
-    }),
+    withFallback(
+      () =>
+        request<{ message: string; device: PanicButtonDevice }>(`/devices/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify(updates)
+        }),
+      () => localFallbackApi.updateDevice(id, updates)
+    ),
 
   deleteDevice: (id: string) =>
-    request<{ message: string }>(`/devices/${id}`, {
-      method: 'DELETE'
-    }),
+    withFallback(
+      () =>
+        request<{ message: string }>(`/devices/${id}`, {
+          method: 'DELETE'
+        }),
+      () => localFallbackApi.deleteDevice(id)
+    ),
 
   triggerHardwarePanic: (id: string, options: { isSimulated?: boolean; source?: string; customNotes?: string }) =>
-    request<{ success: boolean; incident: Incident; alert: any }>(`/devices/${id}/trigger`, {
-      method: 'POST',
-      body: JSON.stringify(options)
-    }),
+    withFallback(
+      () =>
+        request<{ success: boolean; incident: Incident; alert: any }>(`/devices/${id}/trigger`, {
+          method: 'POST',
+          body: JSON.stringify(options)
+        }),
+      () => localFallbackApi.triggerHardwarePanic(id, options)
+    ),
 
   sendDeviceHeartbeat: (id: string, stats: any) =>
-    request<{ status: string; buzzerActive: boolean; cameraActive: boolean }>(`/devices/${id}/heartbeat`, {
-      method: 'POST',
-      body: JSON.stringify(stats)
-    }),
+    withFallback(
+      () =>
+        request<{ status: string; buzzerActive: boolean; cameraActive: boolean }>(`/devices/${id}/heartbeat`, {
+          method: 'POST',
+          body: JSON.stringify(stats)
+        }),
+      () => localFallbackApi.sendDeviceHeartbeat(id)
+    ),
 
   setDeviceBuzzer: (id: string, active: boolean) =>
-    request<{ message: string; active: boolean }>(`/devices/${id}/buzzer`, {
-      method: 'POST',
-      body: JSON.stringify({ active })
-    }),
+    withFallback(
+      () =>
+        request<{ message: string; active: boolean }>(`/devices/${id}/buzzer`, {
+          method: 'POST',
+          body: JSON.stringify({ active })
+        }),
+      () => localFallbackApi.setDeviceBuzzer(id, active)
+    ),
 
   // Incidents
   getIncidents: (filters?: { status?: string; type?: string; zone?: string; deviceId?: string; limit?: number }) => {
     const query = new URLSearchParams(filters as any).toString();
-    return request<{ incidents: Incident[] }>(`/incidents${query ? `?${query}` : ''}`);
+    return withFallback(
+      () => request<{ incidents: Incident[] }>(`/incidents${query ? `?${query}` : ''}`),
+      () => localFallbackApi.getIncidents(filters)
+    );
   },
 
-  getActiveIncidents: () => request<{ incidents: Incident[] }>('/incidents/active'),
+  getActiveIncidents: () =>
+    withFallback(
+      () => request<{ incidents: Incident[] }>('/incidents/active'),
+      () => localFallbackApi.getActiveIncidents()
+    ),
 
   getIncidentDetails: (id: string) =>
-    request<{
-      incident: Incident;
-      acknowledgements: IncidentAcknowledgement[];
-      recordings: Recording[];
-    }>(`/incidents/${id}`),
+    withFallback(
+      () =>
+        request<{
+          incident: Incident;
+          acknowledgements: IncidentAcknowledgement[];
+          recordings: Recording[];
+        }>(`/incidents/${id}`),
+      () => localFallbackApi.getIncidentDetails(id)
+    ),
 
   triggerTestPanic: (deviceId: string, customNotes?: string) =>
-    request<{ success: boolean; incident: Incident; alert: any }>('/incidents/test', {
-      method: 'POST',
-      body: JSON.stringify({ deviceId, customNotes })
-    }),
+    withFallback(
+      () =>
+        request<{ success: boolean; incident: Incident; alert: any }>('/incidents/test', {
+          method: 'POST',
+          body: JSON.stringify({ deviceId, customNotes })
+        }),
+      () => localFallbackApi.triggerTestPanic(deviceId, customNotes)
+    ),
 
   reportMobileIncident: (data: {
     incidentType: string;
@@ -168,54 +311,78 @@ export const api = {
     latitude?: number;
     longitude?: number;
   }) =>
-    request<{ success: boolean; incident: Incident; alert: any }>('/incidents/report', {
-      method: 'POST',
-      body: JSON.stringify(data)
-    }),
+    withFallback(
+      () =>
+        request<{ success: boolean; incident: Incident; alert: any }>('/incidents/report', {
+          method: 'POST',
+          body: JSON.stringify(data)
+        }),
+      () => localFallbackApi.reportMobileIncident(data)
+    ),
 
   acknowledgeIncident: (id: string, note?: string, status = 'ACKNOWLEDGED') =>
-    request<{ message: string; incident: Incident }>(`/incidents/${id}/acknowledge`, {
-      method: 'POST',
-      body: JSON.stringify({ note, status })
-    }),
+    withFallback(
+      () =>
+        request<{ message: string; incident: Incident }>(`/incidents/${id}/acknowledge`, {
+          method: 'POST',
+          body: JSON.stringify({ note, status })
+        }),
+      () => localFallbackApi.acknowledgeIncident(id, note, status)
+    ),
 
   updateIncidentStatus: (id: string, status: string, notes?: string) =>
-    request<{ message: string; incident: Incident }>(`/incidents/${id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status, notes })
-    }),
+    withFallback(
+      () =>
+        request<{ message: string; incident: Incident }>(`/incidents/${id}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status, notes })
+        }),
+      () => localFallbackApi.updateIncidentStatus(id, status, notes)
+    ),
 
   getStats: () =>
-    request<{
-      metrics: SystemStats;
-      byType: { incident_type: string; count: number }[];
-      byZone: { zone: string; count: number }[];
-      byStatus: { status: string; count: number }[];
-    }>('/incidents/stats'),
+    withFallback(
+      () =>
+        request<{
+          metrics: SystemStats;
+          byType: { incident_type: string; count: number }[];
+          byZone: { zone: string; count: number }[];
+          byStatus: { status: string; count: number }[];
+        }>('/incidents/stats'),
+      () => localFallbackApi.getStats()
+    ),
 
   getExportCsvUrl: () => {
     const token = localStorage.getItem('cs_token');
-    return `${BASE_URL}/incidents/export/csv${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+    return `${getApiBaseUrl()}/incidents/export/csv${token ? `?token=${encodeURIComponent(token)}` : ''}`;
   },
 
   // Recordings
-  getRecordings: () => request<{ recordings: Recording[] }>('/recordings'),
+  getRecordings: () =>
+    withFallback(
+      () => request<{ recordings: Recording[] }>('/recordings'),
+      () => localFallbackApi.getRecordings()
+    ),
 
   getRecordingStreamUrl: (id: string) => {
     const token = localStorage.getItem('cs_token');
-    return `${BASE_URL}/recordings/${id}/stream${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+    return `${getApiBaseUrl()}/recordings/${id}/stream${token ? `?token=${encodeURIComponent(token)}` : ''}`;
   },
 
   getRecordingDownloadUrl: (id: string) => {
     const token = localStorage.getItem('cs_token');
-    return `${BASE_URL}/recordings/${id}/download${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+    return `${getApiBaseUrl()}/recordings/${id}/download${token ? `?token=${encodeURIComponent(token)}` : ''}`;
   },
 
-  getRecordingAuditLogs: () => request<{ logs: AuditLog[] }>('/recordings/audit-logs'),
+  getRecordingAuditLogs: () =>
+    withFallback(
+      () => request<{ logs: AuditLog[] }>('/recordings/audit-logs'),
+      () => localFallbackApi.getRecordingAuditLogs()
+    ),
 
   uploadRecording: (formData: FormData) => {
     const token = localStorage.getItem('cs_token');
-    return fetch(`${BASE_URL}/recordings/upload`, {
+    return fetch(`${getApiBaseUrl()}/recordings/upload`, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: formData
@@ -225,24 +392,47 @@ export const api = {
   // Users
   getUsers: (params?: { role?: string; zone?: string }) => {
     const query = new URLSearchParams(params as any).toString();
-    return request<{ users: User[] }>(`/users${query ? `?${query}` : ''}`);
+    return withFallback(
+      () => request<{ users: User[] }>(`/users${query ? `?${query}` : ''}`),
+      () => localFallbackApi.getUsers(params)
+    );
   },
 
   updateUserRole: (id: number, data: { role?: string; badgeNumber?: string; department?: string; zone?: string }) =>
-    request<{ message: string; user: User }>(`/users/${id}/role`, {
-      method: 'PATCH',
-      body: JSON.stringify(data)
-    }),
+    withFallback(
+      () =>
+        request<{ message: string; user: User }>(`/users/${id}/role`, {
+          method: 'PATCH',
+          body: JSON.stringify(data)
+        }),
+      () => localFallbackApi.updateUserRole(id, data)
+    ),
 
   deleteUser: (id: number) =>
-    request<{ message: string }>(`/users/${id}`, {
-      method: 'DELETE'
-    }),
+    withFallback(
+      () =>
+        request<{ message: string }>(`/users/${id}`, {
+          method: 'DELETE'
+        }),
+      () => localFallbackApi.deleteUser(id)
+    ),
 
-  getAllAuditLogs: () => request<{ logs: AuditLog[] }>('/users/audit-logs'),
+  getAllAuditLogs: () =>
+    withFallback(
+      () => request<{ logs: AuditLog[] }>('/users/audit-logs'),
+      () => localFallbackApi.getAllAuditLogs()
+    ),
 
   // Campus
-  getContacts: () => request<{ contacts: CampusContact[] }>('/campus/contacts'),
+  getContacts: () =>
+    withFallback(
+      () => request<{ contacts: CampusContact[] }>('/campus/contacts'),
+      () => localFallbackApi.getContacts()
+    ),
 
-  getGuidelines: () => request<{ guidelines: CampusGuideline[] }>('/campus/guidelines')
+  getGuidelines: () =>
+    withFallback(
+      () => request<{ guidelines: CampusGuideline[] }>('/campus/guidelines'),
+      () => localFallbackApi.getGuidelines()
+    )
 };

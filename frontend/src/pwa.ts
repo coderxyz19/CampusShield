@@ -25,8 +25,25 @@ export function registerAppServiceWorker() {
     console.log('[CampusShield PWA] App installed successfully');
   });
 
-  // 3. Register production service worker with autoUpdate
+  // 3. In dev mode, unregister any previously installed SW & clear caches so HMR/proxy always works cleanly.
+  //    In production, register the service worker with autoUpdate.
   if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
+    if (import.meta.env.DEV) {
+      navigator.serviceWorker.getRegistrations().then((registrations) => {
+        registrations.forEach((reg) => {
+          reg.unregister();
+        });
+      });
+      if ('caches' in window) {
+        caches.keys().then((keys) => {
+          keys
+            .filter((k) => k.startsWith('campus-shield-'))
+            .forEach((k) => caches.delete(k));
+        });
+      }
+      return;
+    }
+
     window.addEventListener('load', () => {
       navigator.serviceWorker
         .register('/sw.js', { scope: '/' })

@@ -4,6 +4,7 @@ export interface User {
   id: number;
   name: string;
   email: string;
+  college_id?: string;
   role: UserRole;
   phone?: string;
   badge_number?: string;

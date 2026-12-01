@@ -21,7 +21,7 @@ export function authenticate(req, res, next) {
   }
 
   // Fetch latest user info
-  const user = db.get('SELECT id, name, email, role, phone, badge_number, department, zone FROM users WHERE id = ?', [decoded.id]);
+  const user = db.get('SELECT id, name, email, college_id, role, phone, badge_number, department, zone FROM users WHERE id = ?', [decoded.id]);
   if (!user) {
     return res.status(401).json({ error: 'Unauthorized: User account no longer exists' });
   }
