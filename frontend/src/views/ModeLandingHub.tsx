@@ -14,7 +14,7 @@ import {
 import { useEmergency } from '../context/EmergencyContext';
 import { useAuth } from '../context/AuthContext';
 import { isStandaloneMode } from '../services/api';
-import type { AppMode } from '../config/appMode';
+import { getModeForRole, type AppMode } from '../config/appMode';
 
 interface ModeLandingHubProps {
   onSelectMode: (mode: AppMode) => void;
@@ -30,6 +30,7 @@ export const ModeLandingHub: React.FC<ModeLandingHubProps> = ({
   const { allDevices, activeIncidents, socketConnected } = useEmergency();
   const { user, logout } = useAuth();
   const standalone = isStandaloneMode();
+  const allowedRoleMode = user ? getModeForRole(user.role) : null;
 
   const activeEmergencies = activeIncidents.filter(i =>
     ['ACTIVE', 'ACKNOWLEDGED', 'RESPONDING'].includes(i.status)
@@ -116,9 +117,10 @@ export const ModeLandingHub: React.FC<ModeLandingHubProps> = ({
         </div>
       </div>
 
-      {/* THREE SEPARATE APP MODES GRID */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      {/* ROLE-FILTERED APP MODES GRID */}
+      <div className={`grid grid-cols-1 ${allowedRoleMode ? 'max-w-md mx-auto' : 'md:grid-cols-3'} gap-6`}>
         {/* MODE 1: ADMIN */}
+        {(!allowedRoleMode || allowedRoleMode === 'admin') && (
         <div className="bg-slate-900/90 border-2 border-indigo-900/60 hover:border-indigo-500 rounded-3xl p-6 shadow-2xl flex flex-col justify-between transition-all hover:scale-[1.02] group relative overflow-hidden">
           <div className="absolute top-0 right-0 p-4">
             <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/40">
@@ -162,8 +164,10 @@ export const ModeLandingHub: React.FC<ModeLandingHubProps> = ({
             </button>
           </div>
         </div>
+        )}
 
         {/* MODE 2: SECURITY */}
+        {(!allowedRoleMode || allowedRoleMode === 'security') && (
         <div className="bg-slate-900/90 border-2 border-red-900/60 hover:border-red-500 rounded-3xl p-6 shadow-2xl flex flex-col justify-between transition-all hover:scale-[1.02] group relative overflow-hidden">
           <div className="absolute top-0 right-0 p-4">
             <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/40">
@@ -191,7 +195,7 @@ export const ModeLandingHub: React.FC<ModeLandingHubProps> = ({
 
             <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800/80 text-xs space-y-1.5 text-slate-300 font-mono">
               <div className="text-[11px] text-slate-500 uppercase tracking-wider font-bold">Access & Role Guard</div>
-              <div>Allowed: <span className="text-red-400 font-bold">role: 'security', 'admin'</span></div>
+              <div>Allowed: <span className="text-red-400 font-bold">role: 'security'</span></div>
               <div>Login: <span className="text-slate-200">Your Security College ID</span></div>
               <div>Demo ID: <span className="text-slate-200">SEC-101 (Officer Marcus Vance)</span></div>
             </div>
@@ -207,8 +211,10 @@ export const ModeLandingHub: React.FC<ModeLandingHubProps> = ({
             </button>
           </div>
         </div>
+        )}
 
         {/* MODE 3: STUDENT / FACULTY */}
+        {(!allowedRoleMode || allowedRoleMode === 'student') && (
         <div className="bg-slate-900/90 border-2 border-emerald-900/60 hover:border-emerald-500 rounded-3xl p-6 shadow-2xl flex flex-col justify-between transition-all hover:scale-[1.02] group relative overflow-hidden">
           <div className="absolute top-0 right-0 p-4">
             <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
@@ -252,6 +258,7 @@ export const ModeLandingHub: React.FC<ModeLandingHubProps> = ({
             </button>
           </div>
         </div>
+        )}
       </div>
 
       {/* Hardware Simulator & Standalone Build Instructions Banner */}

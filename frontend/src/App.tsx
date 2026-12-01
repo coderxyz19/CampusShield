@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { EmergencyProvider } from './context/EmergencyContext';
 import { useAppRouter } from './config/router';
-import type { AppMode } from './config/appMode';
-import { MODES_CONFIG } from './config/appMode';
+import { getModeForRole } from './config/appMode';
 import { Navbar } from './components/Navbar';
 import { EmergencyAlertBanner } from './components/EmergencyAlertBanner';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
@@ -17,10 +16,20 @@ import { LoginModal } from './views/LoginModal';
 import { ReportIncidentModal } from './components/ReportIncidentModal';
 
 const AppContent: React.FC = () => {
-  const { mode, path, isFixedTarget, switchMode, navigate } = useAppRouter();
+  const { user, isLoading } = useAuth();
+  const { mode, isFixedTarget, switchMode } = useAppRouter();
   const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+
+  // Strictly route authenticated users to their role's dedicated portal only
+  useEffect(() => {
+    if (isLoading || !user || isFixedTarget) return;
+    const roleMode = getModeForRole(user.role);
+    if (mode !== roleMode) {
+      switchMode(roleMode);
+    }
+  }, [user, isLoading, mode, isFixedTarget, switchMode]);
 
   // Dynamic document title based on active mode
   useEffect(() => {
@@ -88,18 +97,20 @@ const AppContent: React.FC = () => {
         )}
       </main>
 
-      {/* Floating Bottom Quick Panic Test Button for Demo convenience */}
-      <div className="fixed bottom-4 right-4 z-30">
-        <button
-          onClick={() => setIsSimulatorOpen(true)}
-          className="p-3.5 rounded-full bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 text-white shadow-2xl shadow-red-900/60 border-2 border-red-400/60 flex items-center space-x-2 font-black text-xs uppercase tracking-wider transform hover:scale-105 active:scale-95 transition-all"
-          title="Open Virtual Panic Button Hardware Box"
-        >
-          <span className="w-2.5 h-2.5 rounded-full bg-yellow-300 animate-ping" />
-          <span className="hidden sm:inline">TEST HARDWARE PANIC BUTTON</span>
-          <span className="sm:hidden">PANIC BOX</span>
-        </button>
-      </div>
+      {/* Floating Bottom Quick Panic Test Button for Demo convenience (Admin/Security/Hub only) */}
+      {mode !== 'student' && (!user || ['admin', 'security'].includes(user.role)) && (
+        <div className="fixed bottom-4 right-4 z-30">
+          <button
+            onClick={() => setIsSimulatorOpen(true)}
+            className="p-3.5 rounded-full bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 text-white shadow-2xl shadow-red-900/60 border-2 border-red-400/60 flex items-center space-x-2 font-black text-xs uppercase tracking-wider transform hover:scale-105 active:scale-95 transition-all"
+            title="Open Virtual Panic Button Hardware Box"
+          >
+            <span className="w-2.5 h-2.5 rounded-full bg-yellow-300 animate-ping" />
+            <span className="hidden sm:inline">TEST HARDWARE PANIC BUTTON</span>
+            <span className="sm:hidden">PANIC BOX</span>
+          </button>
+        </div>
+      )}
 
       {/* Virtual IoT Panic Button Box Modal */}
       <HardwareSimulator
@@ -113,6 +124,11 @@ const AppContent: React.FC = () => {
         isOpen={isLoginModalOpen}
         onClose={() => setIsLoginModalOpen(false)}
         mode={mode}
+        onAuthenticated={loggedInUser => {
+          if (!isFixedTarget) {
+            switchMode(getModeForRole(loggedInUser.role));
+          }
+        }}
       />
 
       {/* Student SOS Incident Report Modal */}

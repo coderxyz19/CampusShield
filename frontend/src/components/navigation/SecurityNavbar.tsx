@@ -96,7 +96,7 @@ export const SecurityNavbar: React.FC<SecurityNavbarProps> = ({
             <span className="text-[11px] font-mono">{socketConnected ? 'LIVE SOC FEED' : 'RECONNECTING'}</span>
           </div>
 
-          {!isFixed && onNavigateHome && (
+          {!isFixed && !user && onNavigateHome && (
             <button
               onClick={onNavigateHome}
               className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-[11px] font-semibold flex items-center space-x-1 transition-colors"

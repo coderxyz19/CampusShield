@@ -68,8 +68,8 @@ export const StudentNavbar: React.FC<StudentNavbarProps> = ({
           </div>
         </div>
 
-        {/* Center / Return to Mode Hub if dynamic */}
-        {!isFixed && onNavigateHome && (
+        {/* Center / Return to Mode Hub only when unauthenticated */}
+        {!isFixed && !user && onNavigateHome && (
           <div className="hidden md:flex items-center">
             <button
               onClick={onNavigateHome}

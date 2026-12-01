@@ -39,7 +39,7 @@ export const MODES_CONFIG: Record<'admin' | 'security' | 'student', ModeInfo> = 
     tagline: 'Tactical Emergency Dispatch & Rapid Response',
     badge: 'TACTICAL SOC',
     landingRoute: '/security',
-    allowedRoles: ['security', 'admin'],
+    allowedRoles: ['security'],
     themeGradient: 'from-red-600 via-rose-700 to-red-800',
     primaryColor: 'red',
     defaultEmail: 'security@campus.edu',
@@ -54,7 +54,7 @@ export const MODES_CONFIG: Record<'admin' | 'security' | 'student', ModeInfo> = 
     tagline: 'Instant Assistance, Safe Zones & Emergency SOPs',
     badge: 'STUDENT SAFETY',
     landingRoute: '/student',
-    allowedRoles: ['student', 'faculty', 'security', 'admin'],
+    allowedRoles: ['student', 'faculty'],
     themeGradient: 'from-emerald-600 via-teal-700 to-slate-900',
     primaryColor: 'emerald',
     defaultEmail: 'student@campus.edu',
@@ -63,6 +63,15 @@ export const MODES_CONFIG: Record<'admin' | 'security' | 'student', ModeInfo> = 
     description: 'Mobile-first safety interface with 1-touch panic actuator, harassment/ragging/medical reporting, live proximity alerts, and speed-dial directory.'
   }
 };
+
+/**
+ * Maps any user role to its single dedicated portal mode.
+ */
+export function getModeForRole(role?: string | null): 'admin' | 'security' | 'student' {
+  if (role === 'admin') return 'admin';
+  if (role === 'security') return 'security';
+  return 'student';
+}
 
 /**
  * Detects the build-target or environment mode.

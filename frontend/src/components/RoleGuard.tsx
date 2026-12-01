@@ -1,8 +1,8 @@
 import React from 'react';
-import { ShieldX, Lock, KeyRound, ArrowRight, UserCheck, ShieldAlert } from 'lucide-react';
+import { ShieldX, Lock, KeyRound, ArrowRight, UserCheck, ShieldAlert, LogOut } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { AppMode } from '../config/appMode';
-import { MODES_CONFIG } from '../config/appMode';
+import { MODES_CONFIG, getModeForRole } from '../config/appMode';
 
 interface RoleGuardProps {
   mode: 'admin' | 'security' | 'student';
@@ -17,7 +17,7 @@ export const RoleGuard: React.FC<RoleGuardProps> = ({
   onOpenLoginModal,
   onSwitchMode
 }) => {
-  const { user, isLoading, switchDemoRole } = useAuth();
+  const { user, isLoading, logout, switchDemoRole } = useAuth();
   const modeConfig = MODES_CONFIG[mode];
 
   if (isLoading) {
@@ -117,30 +117,31 @@ export const RoleGuard: React.FC<RoleGuardProps> = ({
           </div>
 
           <div className="space-y-2 pt-1">
-            <button
-              onClick={onOpenLoginModal}
-              className="w-full py-3 rounded-2xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow-lg shadow-red-900/40 flex items-center justify-center space-x-2 transition-all"
-            >
-              <KeyRound className="w-4 h-4" />
-              <span>Sign In / Register {mode.toUpperCase()} College ID</span>
-            </button>
-
-            <button
-              onClick={() => switchDemoRole(mode === 'admin' ? 'admin' : mode === 'security' ? 'security' : 'student')}
-              className="w-full py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition-colors"
-            >
-              Switch to Demo {mode.toUpperCase()} Account ({modeConfig.defaultBadge})
-            </button>
-
             {onSwitchMode && (
               <button
-                onClick={() => onSwitchMode(user.role === 'security' ? 'security' : 'student')}
-                className="w-full py-2 rounded-2xl text-slate-400 hover:text-white text-xs flex items-center justify-center space-x-1"
+                onClick={() => onSwitchMode(getModeForRole(user.role))}
+                className="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-900/40 flex items-center justify-center space-x-2 transition-all"
               >
-                <span>Navigate to your authorized {user.role.toUpperCase()} portal</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <span>Go to Your Authorized {user.role.toUpperCase()} Portal</span>
+                <ArrowRight className="w-4 h-4" />
               </button>
             )}
+
+            <button
+              onClick={onOpenLoginModal}
+              className="w-full py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 flex items-center justify-center space-x-2 transition-colors"
+            >
+              <KeyRound className="w-4 h-4" />
+              <span>Sign In with a Different College ID</span>
+            </button>
+
+            <button
+              onClick={logout}
+              className="w-full py-2 rounded-2xl text-red-400 hover:text-red-300 text-xs flex items-center justify-center space-x-1.5"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
+            </button>
           </div>
         </div>
       </div>

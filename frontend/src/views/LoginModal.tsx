@@ -3,13 +3,14 @@ import { X, ShieldAlert, Lock, Mail, User, IdCard, Phone, Building2, MapPin } fr
 import { useAuth } from '../context/AuthContext';
 import type { AppMode } from '../config/appMode';
 import { resolveCurrentMode } from '../config/appMode';
-import type { UserRole } from '../types';
+import type { User as CampusUser, UserRole } from '../types';
 
 interface LoginModalProps {
   isOpen: boolean;
   onClose: () => void;
   mode?: AppMode;
   initialRegister?: boolean;
+  onAuthenticated?: (user: CampusUser) => void;
 }
 
 const ROLE_OPTIONS: { id: UserRole; label: string; badge: string; activeClass: string }[] = [
@@ -43,7 +44,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   isOpen,
   onClose,
   mode,
-  initialRegister = false
+  initialRegister = false,
+  onAuthenticated
 }) => {
   const { login, register, switchDemoRole } = useAuth();
   const currentAppMode = mode || resolveCurrentMode();
@@ -89,8 +91,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     setError(null);
 
     try {
+      let authenticatedUser: CampusUser;
       if (isRegistering) {
-        await register({
+        authenticatedUser = await register({
           name: name.trim(),
           collegeId: collegeId.trim(),
           email: email.trim() || undefined,
@@ -101,9 +104,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           zone
         });
       } else {
-        await login(collegeId.trim(), password, loginRoleFilter === 'auto' ? undefined : loginRoleFilter);
+        authenticatedUser = await login(
+          collegeId.trim(),
+          password,
+          loginRoleFilter === 'auto' ? undefined : loginRoleFilter
+        );
       }
       onClose();
+      onAuthenticated?.(authenticatedUser);
     } catch (err: any) {
       if (err.message === 'Failed to fetch') {
         setError('Cannot connect to CampusShield server. Please ensure the backend is running on port 5000.');
@@ -118,8 +126,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const handleQuickDemo = async (targetRole: 'admin' | 'security' | 'student') => {
     setError(null);
     try {
-      await switchDemoRole(targetRole);
+      const demoUser = await switchDemoRole(targetRole);
       onClose();
+      if (demoUser) {
+        onAuthenticated?.(demoUser);
+      }
     } catch (err: any) {
       setError(err.message || 'Demo login failed');
     }
