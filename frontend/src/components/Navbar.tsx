@@ -1,6 +1,7 @@
 import React from 'react';
-import { ShieldAlert, UserCheck, Cpu } from 'lucide-react';
+import { ShieldAlert, UserCheck } from 'lucide-react';
 import type { AppMode } from '../config/appMode';
+import { useAuth } from '../context/AuthContext';
 import { AdminNavbar } from './navigation/AdminNavbar';
 import { SecurityNavbar } from './navigation/SecurityNavbar';
 import { StudentNavbar } from './navigation/StudentNavbar';
@@ -20,7 +21,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenReportModal,
   onNavigateHome
 }) => {
-  if (activeMode === 'security') {
+  const { user } = useAuth();
+
+  if (user && activeMode === 'security') {
     return (
       <SecurityNavbar
         onOpenSimulator={onOpenSimulator}
@@ -30,7 +33,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     );
   }
 
-  if (activeMode === 'student') {
+  if (user && activeMode === 'student') {
     return (
       <StudentNavbar
         onOpenReportModal={onOpenReportModal}
@@ -40,7 +43,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     );
   }
 
-  if (activeMode === 'admin') {
+  if (user && activeMode === 'admin') {
     return (
       <AdminNavbar
         onOpenSimulator={onOpenSimulator}
@@ -50,7 +53,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     );
   }
 
-  // Neutral Landing Hub navbar when unauthenticated on '/'
+  // Clean unauthenticated header (shown on sign-out and before login; no role badges, Mode Hub, or Report SOS)
   return (
     <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur border-b border-slate-800 text-white shadow-xl">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
@@ -59,37 +62,22 @@ export const Navbar: React.FC<NavbarProps> = ({
             <ShieldAlert className="w-6 h-6 text-white" />
           </div>
           <div>
-            <div className="flex items-center space-x-2">
-              <span className="text-lg sm:text-xl font-black tracking-tight text-white">
-                CampusShield
-              </span>
-              <span className="text-[10px] uppercase font-black tracking-wider px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
-                CAMPUS SAFETY SUITE
-              </span>
-            </div>
+            <span className="text-lg sm:text-xl font-black tracking-tight text-white">
+              CampusShield
+            </span>
             <p className="text-[11px] text-slate-400 font-medium hidden sm:block">
-              Sign in with your College ID to access your role portal
+              Sign in with your College ID to access your portal
             </p>
           </div>
         </div>
 
-        <div className="flex items-center space-x-3">
-          <button
-            onClick={onOpenSimulator}
-            className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 text-white text-xs font-bold shadow-lg shadow-red-900/30 flex items-center space-x-1.5 border border-red-500/40"
-          >
-            <Cpu className="w-4 h-4" />
-            <span className="hidden sm:inline">Hardware Simulator</span>
-          </button>
-
-          <button
-            onClick={onOpenLoginModal}
-            className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center space-x-1.5"
-          >
-            <UserCheck className="w-4 h-4" />
-            <span>Sign In (College ID)</span>
-          </button>
-        </div>
+        <button
+          onClick={onOpenLoginModal}
+          className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center space-x-1.5"
+        >
+          <UserCheck className="w-4 h-4" />
+          <span>Sign In (College ID)</span>
+        </button>
       </div>
     </header>
   );

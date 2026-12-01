@@ -97,8 +97,8 @@ const AppContent: React.FC = () => {
         )}
       </main>
 
-      {/* Floating Bottom Quick Panic Test Button for Demo convenience (Admin/Security/Hub only) */}
-      {mode !== 'student' && (!user || ['admin', 'security'].includes(user.role)) && (
+      {/* Floating Bottom Quick Panic Test Button (Signed-in Admin/Security only) */}
+      {user && ['admin', 'security'].includes(user.role) && (
         <div className="fixed bottom-4 right-4 z-30">
           <button
             onClick={() => setIsSimulatorOpen(true)}

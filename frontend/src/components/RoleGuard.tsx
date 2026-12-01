@@ -41,12 +41,9 @@ export const RoleGuard: React.FC<RoleGuardProps> = ({
           </div>
 
           <div>
-            <span className="text-[10px] font-mono uppercase font-bold tracking-widest px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
-              {modeConfig.badge} ACCESS
-            </span>
-            <h2 className="text-xl font-black text-white mt-2">Authentication Required</h2>
+            <h2 className="text-xl font-black text-white">Sign In Required</h2>
             <p className="text-xs text-slate-400 mt-1">
-              Please sign in to access the {modeConfig.shortTitle}.
+              Sign in with your College ID to access your CampusShield portal.
             </p>
           </div>
 
