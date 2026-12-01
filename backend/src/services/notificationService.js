@@ -44,6 +44,8 @@ export function dispatchEmergencyAlert(incident, device = null) {
     zone: incident.zone,
     deviceId: incident.device_id || 'SOS-MOBILE',
     incidentId: incident.id,
+    reportedByUserId: incident.reported_by_user_id || null,
+    reporterName: incident.reporter_name || null,
     status: incident.status,
     severity: incident.severity,
     activatedAt: incident.activated_at,
@@ -58,31 +60,13 @@ export function dispatchEmergencyAlert(incident, device = null) {
   };
 
   if (io) {
-    // 1. High priority alert to all security personnel
-    io.to('role:security').emit('emergency:alert', {
+    // Global high-priority broadcast to EVERY user connected or accessing the app (students, faculty, security, admin, visitors)
+    io.emit('emergency:alert', {
       ...formattedAlert,
       priority: 'CRITICAL',
       sound: 'siren_loop',
       vibrate: [500, 200, 500, 200, 500]
     });
-
-    // 2. Alert to administrators
-    io.to('role:admin').emit('emergency:alert', {
-      ...formattedAlert,
-      priority: 'CRITICAL',
-      sound: 'alert_beep'
-    });
-
-    // 3. Alert to the specific zone
-    if (incident.zone) {
-      io.to(`zone:${incident.zone}`).emit('emergency:alert', {
-        ...formattedAlert,
-        target: 'ZONE_RESIDENTS'
-      });
-    }
-
-    // 4. Global broadcast so all active apps (including students & faculty everywhere) get the prompt update
-    io.emit('emergency:new', formattedAlert);
   }
 
   // Generate Web Push / FCM standard payload

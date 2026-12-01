@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import type { Incident, PanicButtonDevice, EmergencyAlertPayload } from '../types';
 import { api, resolveBackendUrl, ensureBackendOrStandalone } from '../services/api';
@@ -16,6 +16,7 @@ interface EmergencyContextType {
   activeIncidents: Incident[];
   allDevices: PanicButtonDevice[];
   activeAlert: EmergencyAlertPayload | null;
+  resolvedNotice: string | null;
   activeBuzzers: Record<string, boolean>;
   isSirenPlaying: boolean;
   isAudioMutedState: boolean;
@@ -24,7 +25,9 @@ interface EmergencyContextType {
   triggerTestPanic: (deviceId: string, notes?: string) => Promise<void>;
   acknowledgeIncident: (incidentId: string, note?: string) => Promise<void>;
   updateIncidentStatus: (incidentId: string, status: string, notes?: string) => Promise<void>;
+  resolveEmergency: (incidentId: string, notes?: string) => Promise<void>;
   dismissAlertBanner: () => void;
+  dismissResolvedNotice: () => void;
   toggleSirenAudio: () => void;
   toggleMute: () => void;
   playBuzzerSound: () => void;
@@ -33,24 +36,97 @@ interface EmergencyContextType {
 
 const EmergencyContext = createContext<EmergencyContextType | undefined>(undefined);
 
+function incidentToAlertPayload(inc: Incident): EmergencyAlertPayload {
+  return {
+    title: '🚨 CAMPUS EMERGENCY ALERT',
+    heading:
+      inc.incident_type === 'PANIC_BUTTON'
+        ? 'Emergency Button Activated!'
+        : `SOS Alert: ${inc.incident_type.replace(/_/g, ' ')}`,
+    location: inc.location_name,
+    building: inc.building,
+    floor: inc.floor,
+    zone: inc.zone,
+    deviceId: inc.device_id || 'SOS-MOBILE',
+    incidentId: inc.id,
+    reportedByUserId: inc.reported_by_user_id ?? null,
+    reporterName: inc.reporter_name ?? null,
+    status: inc.status,
+    severity: inc.severity,
+    activatedAt: inc.activated_at,
+    timestamp: new Date(inc.activated_at).toLocaleTimeString(),
+    action: inc.description || 'Please stay alert and notify campus security.',
+    latitude: inc.latitude,
+    longitude: inc.longitude,
+    isSimulated: Boolean(inc.is_simulated),
+    buzzerSounded: Boolean(inc.buzzer_sounded),
+    cameraRecorded: Boolean(inc.camera_recorded),
+    formattedText: `🚨 CAMPUS EMERGENCY ALERT at ${inc.location_name} (${inc.device_id || 'SOS-MOBILE'})`
+  };
+}
+
 export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, token } = useAuth();
   const [activeIncidents, setActiveIncidents] = useState<Incident[]>([]);
   const [allDevices, setAllDevices] = useState<PanicButtonDevice[]>([]);
   const [activeAlert, setActiveAlert] = useState<EmergencyAlertPayload | null>(null);
+  const [resolvedNotice, setResolvedNotice] = useState<string | null>(null);
   const [activeBuzzers, setActiveBuzzers] = useState<Record<string, boolean>>({});
   const [isSirenPlaying, setIsSirenPlaying] = useState<boolean>(false);
   const [isAudioMutedState, setIsAudioMutedState] = useState<boolean>(isMuted());
   const [notificationHistory, setNotificationHistory] = useState<EmergencyAlertPayload[]>([]);
   const [socketConnected, setSocketConnected] = useState<boolean>(false);
 
-  // Fetch initial data
+  const dismissedBannerIdsRef = useRef<Set<string>>(new Set());
+  const notifiedIncidentIdsRef = useRef<Set<string>>(new Set());
+  const resolvedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hadActiveEmergenciesRef = useRef<boolean>(false);
+
+  const showResolvedNotice = useCallback((message: string) => {
+    setResolvedNotice(message);
+    if (resolvedTimerRef.current) clearTimeout(resolvedTimerRef.current);
+    resolvedTimerRef.current = setTimeout(() => {
+      setResolvedNotice(null);
+    }, 6000);
+  }, []);
+
+  const registerAlertForAll = useCallback((alert: EmergencyAlertPayload, notifyUser: boolean) => {
+    setNotificationHistory(prev => {
+      const exists = prev.some(item => item.incidentId === alert.incidentId);
+      if (exists) {
+        return prev.map(item => (item.incidentId === alert.incidentId ? alert : item));
+      }
+      return [alert, ...prev.slice(0, 19)];
+    });
+
+    if (!dismissedBannerIdsRef.current.has(alert.incidentId)) {
+      setActiveAlert(alert);
+    }
+
+    if (notifyUser && !notifiedIncidentIdsRef.current.has(alert.incidentId)) {
+      notifiedIncidentIdsRef.current.add(alert.incidentId);
+      if (!isMuted()) {
+        startEmergencySiren();
+        setIsSirenPlaying(true);
+      }
+      triggerDesktopNotification(
+        alert.title,
+        `Emergency at ${alert.location} (${alert.deviceId}). Stay alert!`,
+        alert.incidentId
+      );
+    }
+  }, []);
+
+  // Fetch initial & synced emergency state
   const refreshData = useCallback(async () => {
     try {
       const [incidentsRes, devicesRes] = await Promise.all([
         api.getActiveIncidents(),
         api.getDevices()
       ]);
+      const ongoing = incidentsRes.incidents.filter(i =>
+        ['ACTIVE', 'ACKNOWLEDGED', 'RESPONDING'].includes(i.status)
+      );
       setActiveIncidents(incidentsRes.incidents);
       setAllDevices(devicesRes.devices);
 
@@ -61,8 +137,23 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
       setActiveBuzzers(buzzerMap);
 
-      // Check if there are active incidents requiring siren
-      const hasActive = incidentsRes.incidents.some(i => i.status === 'ACTIVE');
+      if (ongoing.length > 0) {
+        hadActiveEmergenciesRef.current = true;
+        const primaryAlert = incidentToAlertPayload(ongoing[0]);
+        const isFirstSeen = !notifiedIncidentIdsRef.current.has(primaryAlert.incidentId);
+        registerAlertForAll(primaryAlert, isFirstSeen && ongoing[0].status === 'ACTIVE');
+      } else {
+        setActiveAlert(null);
+        stopEmergencySiren();
+        setIsSirenPlaying(false);
+        if (hadActiveEmergenciesRef.current) {
+          hadActiveEmergenciesRef.current = false;
+          showResolvedNotice('Emergency attended to — SOS alert and siren have been turned off.');
+        }
+      }
+
+      // Play siren while any incident is strictly ACTIVE
+      const hasActive = ongoing.some(i => i.status === 'ACTIVE');
       if (hasActive && !isMuted()) {
         startEmergencySiren();
         setIsSirenPlaying(true);
@@ -73,7 +164,7 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch (err) {
       console.warn('Failed to load emergency data:', err);
     }
-  }, []);
+  }, [registerAlertForAll, showResolvedNotice]);
 
   useEffect(() => {
     refreshData();
@@ -85,6 +176,59 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       Notification.requestPermission();
     }
   }, []);
+
+  // Sync across tabs (Standalone mode + visibility/polling safety net)
+  useEffect(() => {
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        channel = new BroadcastChannel('campus_shield_sync');
+        channel.onmessage = event => {
+          const msg = event.data;
+          if (msg?.type === 'emergency:alert' && msg.payload) {
+            registerAlertForAll(msg.payload, true);
+            refreshData();
+          } else if (msg?.type === 'emergency:status_change') {
+            if (['RESOLVED', 'FALSE_ALARM'].includes(msg.payload?.status)) {
+              stopEmergencySiren();
+              setIsSirenPlaying(false);
+              setActiveAlert(prev => (prev?.incidentId === msg.payload?.incidentId ? null : prev));
+              showResolvedNotice('Emergency attended to — SOS alert turned off.');
+            }
+            refreshData();
+          }
+        };
+      } catch {}
+    }
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'cs_standalone_store_v1') {
+        refreshData();
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshData();
+      }
+    };
+
+    window.addEventListener('storage', handleStorage);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    // Light polling safety net when WebSocket is not connected (e.g. Vercel standalone / flaky network)
+    const pollInterval = setInterval(() => {
+      if (!socketConnected) {
+        refreshData();
+      }
+    }, 10000);
+
+    return () => {
+      channel?.close();
+      window.removeEventListener('storage', handleStorage);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      clearInterval(pollInterval);
+    };
+  }, [socketConnected, refreshData, registerAlertForAll, showResolvedNotice]);
 
   // Socket.IO Setup (skipped when running in standalone browser mode without a backend)
   useEffect(() => {
@@ -116,54 +260,34 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             socket?.emit('join:zone', user.zone);
           }
         }
+        refreshData();
       });
 
       socket.on('disconnect', () => {
         setSocketConnected(false);
       });
 
-      // High priority emergency alert
-      socket.on('emergency:alert', (alert: EmergencyAlertPayload) => {
+      // Global emergency alert for everyone accessing the app
+      const handleIncomingAlert = (alert: EmergencyAlertPayload) => {
         console.log('🚨 Incoming emergency alert:', alert);
-        setActiveAlert(alert);
-        setNotificationHistory(prev => [alert, ...prev.slice(0, 19)]);
-
-        // Start siren sound and trigger desktop push
-        if (!isMuted()) {
-          startEmergencySiren();
-          setIsSirenPlaying(true);
-        }
-
-        triggerDesktopNotification(
-          alert.title,
-          `Emergency at ${alert.location} (${alert.deviceId}). Stay alert!`,
-          alert.incidentId
-        );
-
+        registerAlertForAll(alert, true);
         refreshData();
-      });
+      };
 
-      // New emergency broadcast
-      socket.on('emergency:new', (alert: EmergencyAlertPayload) => {
-        setActiveAlert(alert);
-        setNotificationHistory(prev => [alert, ...prev.slice(0, 19)]);
-        if (!isMuted()) {
-          startEmergencySiren();
-          setIsSirenPlaying(true);
-        }
-        refreshData();
-      });
+      socket.on('emergency:alert', handleIncomingAlert);
+      socket.on('emergency:new', handleIncomingAlert);
 
-      // Status change
+      // Status change (turn off alert & siren for everyone when attended/resolved)
       socket.on('emergency:status_change', (payload: any) => {
         console.log('Incident status change:', payload);
-        refreshData();
-
-        // If resolved or false alarm, stop the loud siren
         if (['RESOLVED', 'FALSE_ALARM'].includes(payload.status)) {
           stopEmergencySiren();
           setIsSirenPlaying(false);
+          dismissedBannerIdsRef.current.delete(payload.incidentId);
+          setActiveAlert(prev => (prev?.incidentId === payload.incidentId ? null : prev));
+          showResolvedNotice('Emergency attended to — SOS alert and siren have been turned off.');
         }
+        refreshData();
       });
 
       // Hardware buzzer state
@@ -204,12 +328,15 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         socket.disconnect();
       }
     };
-  }, [user, token, refreshData]);
+  }, [user, token, refreshData, registerAlertForAll, showResolvedNotice]);
 
   // Actions
   const triggerTestPanic = async (deviceId: string, notes?: string): Promise<void> => {
     try {
-      await api.triggerTestPanic(deviceId, notes);
+      const res = await api.triggerTestPanic(deviceId, notes);
+      if (res?.alert) {
+        registerAlertForAll(res.alert, true);
+      }
       playHardwareBuzzerBeep(2400, 400);
       await refreshData();
     } catch (err: any) {
@@ -232,6 +359,9 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (['RESOLVED', 'FALSE_ALARM'].includes(status)) {
         stopEmergencySiren();
         setIsSirenPlaying(false);
+        dismissedBannerIdsRef.current.delete(incidentId);
+        setActiveAlert(prev => (prev?.incidentId === incidentId ? null : prev));
+        showResolvedNotice('Emergency attended to — SOS alert and siren have been turned off.');
       }
       await refreshData();
     } catch (err: any) {
@@ -239,8 +369,23 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
+  const resolveEmergency = async (incidentId: string, notes?: string) => {
+    await updateIncidentStatus(
+      incidentId,
+      'RESOLVED',
+      notes || `Emergency attended to and turned off by ${user?.name || 'Responder'}.`
+    );
+  };
+
   const dismissAlertBanner = () => {
+    if (activeAlert?.incidentId) {
+      dismissedBannerIdsRef.current.add(activeAlert.incidentId);
+    }
     setActiveAlert(null);
+  };
+
+  const dismissResolvedNotice = () => {
+    setResolvedNotice(null);
   };
 
   const toggleSirenAudio = () => {
@@ -271,6 +416,7 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         activeIncidents,
         allDevices,
         activeAlert,
+        resolvedNotice,
         activeBuzzers,
         isSirenPlaying,
         isAudioMutedState,
@@ -279,7 +425,9 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         triggerTestPanic,
         acknowledgeIncident,
         updateIncidentStatus,
+        resolveEmergency,
         dismissAlertBanner,
+        dismissResolvedNotice,
         toggleSirenAudio,
         toggleMute,
         playBuzzerSound,

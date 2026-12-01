@@ -42,10 +42,9 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({ isOpen
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!description.trim()) {
-      setError('Please provide a brief description of the emergency.');
-      return;
-    }
+    const finalDescription =
+      description.trim() ||
+      `Urgent ${incidentType.replace(/_/g, ' ')} SOS triggered at ${locationName} by ${user?.name || 'Campus User'}.`;
 
     setIsSubmitting(true);
     setError(null);
@@ -53,7 +52,7 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({ isOpen
     try {
       await api.reportMobileIncident({
         incidentType,
-        description: description.trim(),
+        description: finalDescription,
         locationName,
         zone: user?.zone || 'Central Campus',
         latitude: 18.5204 + (Math.random() - 0.5) * 0.002,
@@ -61,6 +60,7 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({ isOpen
       });
 
       await refreshData();
+      setDescription('');
       onClose();
     } catch (err: any) {
       setError(err.message || 'Failed to dispatch emergency incident report.');
@@ -141,14 +141,13 @@ export const ReportIncidentModal: React.FC<ReportIncidentModalProps> = ({ isOpen
 
           <div>
             <label className="block text-xs font-bold text-slate-300 mb-1">
-              Incident Details & Description *
+              Incident Details & Description <span className="text-slate-500 font-normal">(Optional for 1-tap SOS)</span>
             </label>
             <textarea
               rows={3}
               value={description}
               onChange={e => setDescription(e.target.value)}
-              placeholder="Describe what is happening, number of people involved, any immediate danger..."
-              required
+              placeholder="Optional: describe what is happening, people involved, or leave blank to send immediate SOS..."
               className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white focus:outline-none focus:border-red-500 placeholder-slate-500"
             />
           </div>

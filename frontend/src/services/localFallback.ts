@@ -447,9 +447,16 @@ function readStore(): StandaloneStore {
   }
 }
 
-function writeStore(store: StandaloneStore) {
+function writeStore(store: StandaloneStore, syncEvent?: { type: string; payload?: any }) {
   if (typeof window === 'undefined') return;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+  if (syncEvent && typeof BroadcastChannel !== 'undefined') {
+    try {
+      const channel = new BroadcastChannel('campus_shield_sync');
+      channel.postMessage(syncEvent);
+      channel.close();
+    } catch {}
+  }
 }
 
 function stripPassword(user: StoredUser): User {
@@ -702,8 +709,31 @@ export const localFallbackApi = {
       activated_at: now
     };
     store.incidents.unshift(incident);
-    writeStore(store);
-    return { success: true, incident, alert: { incidentId, deviceId: device.id, location: device.location_name } };
+    const alertPayload = {
+      title: '🚨 CAMPUS EMERGENCY ALERT',
+      heading: 'Emergency Button Activated!',
+      location: incident.location_name,
+      building: incident.building,
+      floor: incident.floor,
+      zone: incident.zone,
+      deviceId: device.id,
+      incidentId: incident.id,
+      reportedByUserId: incident.reported_by_user_id || null,
+      reporterName: incident.reporter_name || null,
+      status: incident.status,
+      severity: incident.severity,
+      activatedAt: incident.activated_at,
+      timestamp: new Date(incident.activated_at).toLocaleTimeString(),
+      action: 'Please stay alert and notify campus security.',
+      latitude: incident.latitude,
+      longitude: incident.longitude,
+      isSimulated: Boolean(incident.is_simulated),
+      buzzerSounded: true,
+      cameraRecorded: true,
+      formattedText: `Emergency at ${incident.location_name}`
+    };
+    writeStore(store, { type: 'emergency:alert', payload: alertPayload });
+    return { success: true, incident, alert: alertPayload };
   },
 
   sendDeviceHeartbeat: async (id: string) => {
@@ -793,8 +823,31 @@ export const localFallbackApi = {
       activated_at: now
     };
     store.incidents.unshift(incident);
-    writeStore(store);
-    return { success: true, incident, alert: { incidentId, location: incident.location_name } };
+    const alertPayload = {
+      title: '🚨 CAMPUS EMERGENCY ALERT',
+      heading: 'Mobile SOS Activated!',
+      location: incident.location_name,
+      building: incident.building,
+      floor: incident.floor,
+      zone: incident.zone,
+      deviceId: 'SOS-MOBILE',
+      incidentId: incident.id,
+      reportedByUserId: incident.reported_by_user_id || null,
+      reporterName: incident.reporter_name || null,
+      status: incident.status,
+      severity: incident.severity,
+      activatedAt: incident.activated_at,
+      timestamp: new Date(incident.activated_at).toLocaleTimeString(),
+      action: 'Please stay alert and notify campus security.',
+      latitude: incident.latitude,
+      longitude: incident.longitude,
+      isSimulated: false,
+      buzzerSounded: false,
+      cameraRecorded: true,
+      formattedText: `Mobile SOS at ${incident.location_name}`
+    };
+    writeStore(store, { type: 'emergency:alert', payload: alertPayload });
+    return { success: true, incident, alert: alertPayload };
   },
 
   acknowledgeIncident: async (id: string, note?: string, status = 'ACKNOWLEDGED') => {
@@ -828,6 +881,15 @@ export const localFallbackApi = {
     const currentUser = getCurrentLocalUser(store);
     const incident = store.incidents.find(i => i.id === id);
     if (!incident) throw new Error('Incident not found');
+
+    const isPrivileged = currentUser && ['security', 'admin'].includes(currentUser.role);
+    const isReporterTurningOff =
+      currentUser && incident.reported_by_user_id === currentUser.id && ['RESOLVED', 'FALSE_ALARM'].includes(status);
+
+    if (currentUser && !isPrivileged && !isReporterTurningOff) {
+      throw new Error('Only security, admin, or the reporting user can turn off this emergency.');
+    }
+
     const now = new Date().toISOString();
     incident.status = status as Incident['status'];
     if (status === 'RESPONDING') {
@@ -846,7 +908,7 @@ export const localFallbackApi = {
         }
       }
     }
-    writeStore(store);
+    writeStore(store, { type: 'emergency:status_change', payload: { incidentId: id, status } });
     return { message: `Incident updated to ${status}`, incident };
   },
 

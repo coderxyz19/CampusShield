@@ -143,6 +143,8 @@ export interface EmergencyAlertPayload {
   zone: string;
   deviceId: string;
   incidentId: string;
+  reportedByUserId?: number | null;
+  reporterName?: string | null;
   status: IncidentStatus;
   severity: IncidentSeverity;
   activatedAt: string;

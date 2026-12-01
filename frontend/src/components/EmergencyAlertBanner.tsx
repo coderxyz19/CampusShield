@@ -1,5 +1,5 @@
-import React from 'react';
-import { AlertOctagon, BellRing, MapPin, CheckCircle2, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertOctagon, BellRing, MapPin, CheckCircle2, X, PowerOff, ShieldCheck } from 'lucide-react';
 import { useEmergency } from '../context/EmergencyContext';
 import { useAuth } from '../context/AuthContext';
 
@@ -8,10 +8,55 @@ interface EmergencyAlertBannerProps {
 }
 
 export const EmergencyAlertBanner: React.FC<EmergencyAlertBannerProps> = ({ onFocusMap }) => {
-  const { activeAlert, dismissAlertBanner, acknowledgeIncident } = useEmergency();
+  const {
+    activeAlert,
+    resolvedNotice,
+    dismissAlertBanner,
+    dismissResolvedNotice,
+    acknowledgeIncident,
+    resolveEmergency
+  } = useEmergency();
   const { user } = useAuth();
+  const [isTurningOff, setIsTurningOff] = useState(false);
+
+  if (!activeAlert && resolvedNotice) {
+    return (
+      <div className="bg-gradient-to-r from-emerald-700 via-teal-700 to-emerald-800 text-white border-b border-emerald-500 shadow-lg">
+        <div className="max-w-7xl mx-auto px-4 py-2.5 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+          <div className="flex items-center space-x-2.5 text-xs sm:text-sm font-bold">
+            <ShieldCheck className="w-5 h-5 text-emerald-200 shrink-0" />
+            <span>{resolvedNotice}</span>
+          </div>
+          <button
+            onClick={dismissResolvedNotice}
+            className="p-1 rounded-lg bg-black/20 hover:bg-black/30 text-emerald-100 hover:text-white"
+            aria-label="Dismiss notice"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!activeAlert) return null;
+
+  const canTurnOffSos =
+    Boolean(user) &&
+    (['security', 'admin'].includes(user!.role) ||
+      (activeAlert.reportedByUserId != null && activeAlert.reportedByUserId === user!.id));
+
+  const handleTurnOffSos = async () => {
+    setIsTurningOff(true);
+    try {
+      await resolveEmergency(
+        activeAlert.incidentId,
+        `Emergency attended to and SOS turned off by ${user?.name || 'Responder'} (${user?.college_id || user?.role || ''}).`
+      );
+    } finally {
+      setIsTurningOff(false);
+    }
+  };
 
   return (
     <div className="bg-gradient-to-r from-red-700 via-rose-700 to-red-800 text-white border-b-2 border-red-500 shadow-2xl emergency-glow transition-all">
@@ -23,7 +68,7 @@ export const EmergencyAlertBanner: React.FC<EmergencyAlertBannerProps> = ({ onFo
               <AlertOctagon className="w-6 h-6 text-yellow-300" />
             </div>
             <div>
-              <div className="flex items-center space-x-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs uppercase tracking-widest font-black bg-white/20 px-2 py-0.5 rounded text-white border border-white/30 flex items-center space-x-1">
                   <BellRing className="w-3 h-3 text-yellow-300 animate-pulse" />
                   <span>CAMPUS EMERGENCY ALERT</span>
@@ -42,15 +87,27 @@ export const EmergencyAlertBanner: React.FC<EmergencyAlertBannerProps> = ({ onFo
                 {activeAlert.heading || 'Emergency Button Activated!'}
               </h3>
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-red-100 mt-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-red-100 mt-1">
                 <span className="flex items-center space-x-1 font-semibold text-white">
                   <MapPin className="w-3.5 h-3.5 text-yellow-300" />
                   <span>Location: {activeAlert.location}</span>
                 </span>
                 <span>•</span>
-                <span>Device ID: <strong className="text-white font-mono">{activeAlert.deviceId}</strong></span>
+                <span>
+                  Source: <strong className="text-white font-mono">{activeAlert.deviceId}</strong>
+                </span>
+                {activeAlert.reporterName && (
+                  <>
+                    <span>•</span>
+                    <span>
+                      Reported by: <strong className="text-white">{activeAlert.reporterName}</strong>
+                    </span>
+                  </>
+                )}
                 <span>•</span>
-                <span>Status: <strong className="text-yellow-300 uppercase font-mono">{activeAlert.status}</strong></span>
+                <span>
+                  Status: <strong className="text-yellow-300 uppercase font-mono">{activeAlert.status}</strong>
+                </span>
               </div>
 
               <p className="text-xs font-medium text-yellow-200 mt-1">
@@ -60,7 +117,7 @@ export const EmergencyAlertBanner: React.FC<EmergencyAlertBannerProps> = ({ onFo
           </div>
 
           {/* Action Buttons */}
-          <div className="flex items-center space-x-2 self-end md:self-center">
+          <div className="flex flex-wrap items-center gap-2 self-end md:self-center">
             {onFocusMap && activeAlert.latitude && (
               <button
                 onClick={() => onFocusMap(activeAlert.latitude, activeAlert.longitude)}
@@ -72,17 +129,34 @@ export const EmergencyAlertBanner: React.FC<EmergencyAlertBannerProps> = ({ onFo
             )}
 
             <button
-              onClick={() => acknowledgeIncident(activeAlert.incidentId, `${user?.name || 'User'} acknowledged emergency alert.`)}
+              onClick={() =>
+                acknowledgeIncident(
+                  activeAlert.incidentId,
+                  `${user?.name || 'Campus User'} acknowledged emergency alert.`
+                )
+              }
               className="px-3.5 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-xs font-black transition-all shadow-md flex items-center space-x-1 active:scale-95"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>Acknowledge</span>
             </button>
 
+            {canTurnOffSos && (
+              <button
+                onClick={handleTurnOffSos}
+                disabled={isTurningOff}
+                className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 text-xs font-black transition-all shadow-md flex items-center space-x-1 active:scale-95"
+                title="Mark this emergency as attended and turn off the SOS alert and siren for everyone"
+              >
+                <PowerOff className="w-3.5 h-3.5" />
+                <span>{isTurningOff ? 'Turning Off...' : 'Turn Off SOS (Attended)'}</span>
+              </button>
+            )}
+
             <button
               onClick={dismissAlertBanner}
               className="p-1.5 rounded-lg bg-black/20 hover:bg-black/30 text-red-200 hover:text-white transition-colors"
-              title="Dismiss alert banner"
+              title="Hide banner on this screen only"
             >
               <X className="w-4 h-4" />
             </button>

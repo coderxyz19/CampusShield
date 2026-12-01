@@ -23,7 +23,7 @@ import { ReportIncidentModal } from '../components/ReportIncidentModal';
 import type { CampusContact, CampusGuideline } from '../types';
 
 export const StudentView: React.FC = () => {
-  const { activeIncidents, allDevices, acknowledgeIncident, triggerTestPanic } = useEmergency();
+  const { activeIncidents, allDevices, acknowledgeIncident, resolveEmergency, triggerTestPanic } = useEmergency();
   const { user } = useAuth();
 
   const [activeTab, setActiveTab] = useState<'home' | 'map' | 'contacts' | 'guidelines' | 'profile'>('home');
@@ -130,10 +130,10 @@ export const StudentView: React.FC = () => {
                 </p>
               </div>
 
-              {/* Responder Acknowledgement buttons */}
-              <div className="flex items-center space-x-2 pt-2 border-t border-red-800">
+              {/* Responder Acknowledgement & Turn-Off buttons */}
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-red-800">
                 {acknowledgedIncidents[activeEmergencies[0].id] ? (
-                  <span className="text-xs font-bold text-emerald-400 flex items-center space-x-1">
+                  <span className="text-xs font-bold text-emerald-400 flex items-center space-x-1 flex-1">
                     <CheckCircle2 className="w-4 h-4" />
                     <span>Your status has been sent to Campus Security.</span>
                   </span>
@@ -141,18 +141,34 @@ export const StudentView: React.FC = () => {
                   <>
                     <button
                       onClick={() => handleAcknowledge(activeEmergencies[0].id, 'SAFE')}
-                      className="flex-1 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-white font-bold text-xs border border-white/20"
+                      className="flex-1 py-2 px-3 rounded-xl bg-white/20 hover:bg-white/30 text-white font-bold text-xs border border-white/20"
                     >
                       I Am Safe
                     </button>
                     <button
                       onClick={() => handleAcknowledge(activeEmergencies[0].id, 'RESPONDING')}
-                      className="flex-1 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black text-xs shadow"
+                      className="flex-1 py-2 px-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-black text-xs shadow"
                     >
                       I Am Assisting / Witness
                     </button>
                   </>
                 )}
+
+                {user &&
+                  (['security', 'admin'].includes(user.role) ||
+                    activeEmergencies[0].reported_by_user_id === user.id) && (
+                    <button
+                      onClick={() =>
+                        resolveEmergency(
+                          activeEmergencies[0].id,
+                          `Emergency attended to and SOS turned off by ${user.name} (${user.college_id || user.role}).`
+                        )
+                      }
+                      className="w-full sm:w-auto py-2 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow"
+                    >
+                      Emergency Attended — Turn Off SOS
+                    </button>
+                  )}
               </div>
             </div>
           )}

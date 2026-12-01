@@ -269,7 +269,12 @@ router.post('/report', authenticate, (req, res) => {
       [req.user.id, req.user.name, req.user.role, incidentId, `Mobile SOS filed: ${incidentType} at ${locName}`]
     );
 
-    const createdIncident = db.get('SELECT * FROM incidents WHERE id = ?', [incidentId]);
+    const createdIncident = db.get(`
+      SELECT i.*, u.name as reporter_name
+      FROM incidents i
+      LEFT JOIN users u ON i.reported_by_user_id = u.id
+      WHERE i.id = ?
+    `, [incidentId]);
 
     // Dispatch notification
     const { formattedAlert } = dispatchEmergencyAlert(createdIncident);
@@ -326,8 +331,9 @@ router.post('/:id/acknowledge', authenticate, (req, res) => {
 /**
  * PATCH /api/incidents/:id/status
  * Update incident status (ACKNOWLEDGED, RESPONDING, RESOLVED, FALSE_ALARM)
+ * Security/Admin can update any status; the reporting user can turn off (RESOLVED / FALSE_ALARM) their own SOS.
  */
-router.patch('/:id/status', authenticate, requireRole(['security', 'admin']), (req, res) => {
+router.patch('/:id/status', authenticate, (req, res) => {
   const incidentId = req.params.id;
   const { status, notes } = req.body;
 
@@ -339,6 +345,16 @@ router.patch('/:id/status', authenticate, requireRole(['security', 'admin']), (r
   const incident = db.get('SELECT * FROM incidents WHERE id = ?', [incidentId]);
   if (!incident) {
     return res.status(404).json({ error: 'Incident not found' });
+  }
+
+  const isPrivileged = ['security', 'admin'].includes(req.user.role);
+  const isReporterTurningOff =
+    incident.reported_by_user_id === req.user.id && ['RESOLVED', 'FALSE_ALARM'].includes(status);
+
+  if (!isPrivileged && !isReporterTurningOff) {
+    return res.status(403).json({
+      error: `Forbidden: Only security, admin, or the reporting user can turn off this emergency.`
+    });
   }
 
   const now = new Date().toISOString();

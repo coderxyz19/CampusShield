@@ -132,18 +132,46 @@ export function isMuted(): boolean {
  * Web Push / Desktop Notification Dispatcher
  */
 export function triggerDesktopNotification(title: string, body: string, incidentId?: string) {
+  if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+    try {
+      navigator.vibrate([400, 150, 400, 150, 400]);
+    } catch {}
+  }
+
   if (!('Notification' in window)) return;
 
   if (Notification.permission === 'granted') {
+    const notifOptions: any = {
+      body,
+      icon: '/icons/security-icon-192.png',
+      badge: '/icons/icon-192.png',
+      vibrate: [500, 200, 500, 200, 500],
+      tag: incidentId || 'emergency-alert',
+      renotify: true,
+      requireInteraction: true,
+      data: { url: '/' }
+    };
+
+    // Prefer Service Worker notification when available (works in background tabs & PWAs)
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistration().then(reg => {
+        if (reg && 'showNotification' in reg) {
+          reg.showNotification(title, notifOptions).catch(() => {});
+          return;
+        }
+        try {
+          const notif = new Notification(title, notifOptions);
+          notif.onclick = () => {
+            window.focus();
+            notif.close();
+          };
+        } catch {}
+      }).catch(() => {});
+      return;
+    }
+
     try {
-      const notif = new Notification(title, {
-        body,
-        icon: 'https://images.unsplash.com/photo-1584438784894-089d6a62b8fa?w=128&q=80',
-        badge: 'https://images.unsplash.com/photo-1584438784894-089d6a62b8fa?w=72&q=80',
-        vibrate: [500, 200, 500, 200, 500],
-        tag: incidentId || 'emergency-alert',
-        requireInteraction: true
-      } as any);
+      const notif = new Notification(title, notifOptions);
 
       notif.onclick = () => {
         window.focus();
