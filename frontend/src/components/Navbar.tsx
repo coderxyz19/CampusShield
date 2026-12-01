@@ -1,7 +1,8 @@
 import React from 'react';
-import { ShieldAlert, UserCheck } from 'lucide-react';
+import { ShieldAlert, UserCheck, Server } from 'lucide-react';
 import type { AppMode } from '../config/appMode';
 import { useAuth } from '../context/AuthContext';
+import { getSavedBackendUrl } from '../services/api';
 import { AdminNavbar } from './navigation/AdminNavbar';
 import { SecurityNavbar } from './navigation/SecurityNavbar';
 import { StudentNavbar } from './navigation/StudentNavbar';
@@ -76,13 +77,26 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
-        <button
-          onClick={onOpenLoginModal}
-          className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center space-x-1.5"
-        >
-          <UserCheck className="w-4 h-4" />
-          <span>Sign In (College ID)</span>
-        </button>
+        <div className="flex items-center space-x-2">
+          {onOpenServerModal && (
+            <button
+              type="button"
+              onClick={onOpenServerModal}
+              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center space-x-1.5"
+              title="Configure or reset Shared Backend Server URL"
+            >
+              <Server className="w-3.5 h-3.5 text-amber-400" />
+              <span className="hidden sm:inline">{getSavedBackendUrl() ? 'Server Sync' : 'Sync Server'}</span>
+            </button>
+          )}
+          <button
+            onClick={onOpenLoginModal}
+            className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center space-x-1.5"
+          >
+            <UserCheck className="w-4 h-4" />
+            <span>Sign In (College ID)</span>
+          </button>
+        </div>
       </div>
     </header>
   );

@@ -127,6 +127,7 @@ const AppContent: React.FC = () => {
         isOpen={isLoginModalOpen}
         onClose={() => setIsLoginModalOpen(false)}
         mode={mode}
+        onOpenServerModal={() => setIsServerModalOpen(true)}
         onAuthenticated={loggedInUser => {
           if (!isFixedTarget) {
             switchMode(getModeForRole(loggedInUser.role));

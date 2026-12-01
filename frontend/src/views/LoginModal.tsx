@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { X, ShieldAlert, Lock, Mail, User, IdCard, Phone, Building2, MapPin } from 'lucide-react';
+import { X, ShieldAlert, Lock, Mail, User, IdCard, Phone, Building2, MapPin, Server, RotateCcw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { AppMode } from '../config/appMode';
 import { resolveCurrentMode } from '../config/appMode';
+import { getSavedBackendUrl, resolveBackendUrl, setSavedBackendUrl } from '../services/api';
 import type { User as CampusUser, UserRole } from '../types';
 
 interface LoginModalProps {
@@ -11,6 +12,7 @@ interface LoginModalProps {
   mode?: AppMode;
   initialRegister?: boolean;
   onAuthenticated?: (user: CampusUser) => void;
+  onOpenServerModal?: () => void;
 }
 
 const ROLE_OPTIONS: { id: UserRole; label: string; badge: string; activeClass: string }[] = [
@@ -45,7 +47,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   onClose,
   mode,
   initialRegister = false,
-  onAuthenticated
+  onAuthenticated,
+  onOpenServerModal
 }) => {
   const { login, register, switchDemoRole } = useAuth();
   const currentAppMode = mode || resolveCurrentMode();
@@ -61,12 +64,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [loginRoleFilter, setLoginRoleFilter] = useState<'auto' | UserRole>('auto');
   const [registerRole, setRegisterRole] = useState<UserRole>('student');
   const [error, setError] = useState<string | null>(null);
+  const [isNetworkError, setIsNetworkError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Sync default role selection with current portal when modal opens
   useEffect(() => {
     if (!isOpen) return;
     setError(null);
+    setIsNetworkError(false);
     if (currentAppMode === 'admin') {
       setRegisterRole('admin');
       setLoginRoleFilter('auto');
@@ -89,6 +94,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     e.preventDefault();
     setIsSubmitting(true);
     setError(null);
+    setIsNetworkError(false);
 
     try {
       let authenticatedUser: CampusUser;
@@ -114,7 +120,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       onAuthenticated?.(authenticatedUser);
     } catch (err: any) {
       if (err.message === 'Failed to fetch') {
-        setError('Cannot connect to CampusShield server. Please ensure the backend is running on port 5000.');
+        setIsNetworkError(true);
+        const target = resolveBackendUrl() || 'port 5000';
+        setError(
+          `Cannot connect to CampusShield server (${target}). Ensure the backend + HTTPS tunnel are running, or switch to Local Mode.`
+        );
       } else {
         setError(err.message || 'Authentication failed');
       }
@@ -125,6 +135,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
   const handleQuickDemo = async (targetRole: 'admin' | 'security' | 'student') => {
     setError(null);
+    setIsNetworkError(false);
     try {
       const demoUser = await switchDemoRole(targetRole);
       onClose();
@@ -132,7 +143,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         onAuthenticated?.(demoUser);
       }
     } catch (err: any) {
-      setError(err.message || 'Demo login failed');
+      if (err.message === 'Failed to fetch') {
+        setIsNetworkError(true);
+        const target = resolveBackendUrl() || 'port 5000';
+        setError(`Cannot connect to CampusShield server (${target}).`);
+      } else {
+        setError(err.message || 'Demo login failed');
+      }
     }
   };
 
@@ -206,8 +223,38 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         </div>
 
         {error && (
-          <div className="p-3 rounded-xl bg-red-950/80 border border-red-800 text-xs text-red-300">
-            {error}
+          <div className="p-3 rounded-xl bg-red-950/80 border border-red-800 text-xs text-red-300 space-y-2">
+            <div>{error}</div>
+            {isNetworkError && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {onOpenServerModal && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenServerModal();
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] flex items-center space-x-1"
+                  >
+                    <Server className="w-3 h-3" />
+                    <span>Update Sync Server URL</span>
+                  </button>
+                )}
+                {getSavedBackendUrl() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSavedBackendUrl('');
+                      window.location.reload();
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-[11px] flex items-center space-x-1 border border-slate-700"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Reset to Local Mode</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
 
