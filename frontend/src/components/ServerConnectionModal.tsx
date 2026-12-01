@@ -41,10 +41,22 @@ export const ServerConnectionModal: React.FC<ServerConnectionModalProps> = ({ is
     setSuccessMsg(null);
 
     const clean = urlInput.trim().replace(/\/+$/, '');
+    const isHttpsPage = typeof window !== 'undefined' && window.location.protocol === 'https:';
+    const isPlainHttpNonLocal =
+      /^http:\/\//i.test(clean) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(clean);
+
+    if (isHttpsPage && isPlainHttpNonLocal) {
+      setError(
+        'Browsers block plain http:// IP addresses from HTTPS sites (Vercel). Expose port 5000 over HTTPS using Cloudflare Tunnel (cloudflared tunnel --url http://localhost:5000) or host backend/ on Render/Railway and paste the https:// URL.'
+      );
+      setTesting(false);
+      return;
+    }
+
     const result = await testBackendConnection(clean);
     if (!result.ok) {
       setError(
-        `${result.error || 'Cannot reach server.'} Ensure the backend is running and accessible over HTTPS (when opened on Vercel).`
+        `${result.error || 'Cannot reach server.'} On HTTPS (Vercel), use an https:// backend URL (e.g. from cloudflared tunnel --url http://localhost:5000 or Render/Railway) — plain http:// is blocked by the browser.`
       );
       setTesting(false);
       return;

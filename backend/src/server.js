@@ -27,7 +27,14 @@ const server = http.createServer(app);
 // Initialize Socket.IO
 const io = initializeSocket(server);
 
-// Middleware
+// Middleware (including Private Network Access header for HTTPS -> localhost preflights)
+app.use((req, res, next) => {
+  if (req.headers['access-control-request-private-network']) {
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
+  }
+  next();
+});
+
 app.use(cors({
   origin: true,
   credentials: true,
