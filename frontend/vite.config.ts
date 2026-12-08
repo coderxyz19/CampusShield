@@ -1,7 +1,6 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { VitePWA } from 'vite-plugin-pwa'
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -13,59 +12,7 @@ export default defineConfig(({ mode }) => {
     base: isElectron ? './' : '/',
     plugins: [
       react(),
-      tailwindcss(),
-      VitePWA({
-        registerType: 'autoUpdate',
-        injectRegister: null, // Dynamic registration after path-based manifest selection
-        manifest: false, // Prevents hardcoding static manifest link into index.html
-        workbox: {
-          importScripts: ['/sw-push.js'],
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,json,woff2}'],
-          cleanupOutdatedCaches: true,
-          runtimeCaching: [
-            {
-              // Read-only Emergency APIs (never cache auth or health endpoints): Network-first with fast timeout & offline cache fallback
-              urlPattern: ({ url, request }) =>
-                request.method === 'GET' &&
-                url.pathname.startsWith('/api/') &&
-                !url.pathname.startsWith('/api/auth/') &&
-                !url.pathname.startsWith('/api/health'),
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'campus-shield-api-cache',
-                networkTimeoutSeconds: 3,
-                expiration: {
-                  maxEntries: 100,
-                  maxAgeSeconds: 24 * 60 * 60
-                },
-                cacheableResponse: {
-                  statuses: [0, 200]
-                }
-              }
-            },
-            {
-              // WebSockets: Strictly Network-Only (no caching)
-              urlPattern: ({ url }) => url.pathname.startsWith('/socket.io'),
-              handler: 'NetworkOnly'
-            },
-            {
-              // Static assets & icons: Stale-While-Revalidate
-              urlPattern: ({ request, url }) =>
-                request.destination === 'image' ||
-                request.destination === 'font' ||
-                url.pathname.startsWith('/icons/'),
-              handler: 'StaleWhileRevalidate',
-              options: {
-                cacheName: 'campus-shield-static-cache',
-                expiration: {
-                  maxEntries: 60,
-                  maxAgeSeconds: 30 * 24 * 60 * 60
-                }
-              }
-            }
-          ]
-        }
-      })
+      tailwindcss()
     ],
     server: {
       port,

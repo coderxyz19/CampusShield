@@ -1,5 +1,5 @@
 import { getApiBaseUrl, isStandaloneMode } from './api';
-import { startEmergencySiren, stopEmergencySiren } from './soundService';
+import { startEmergencySiren, stopEmergencySiren, unlockEmergencyAudio } from './soundService';
 
 export type PushSubscriptionStatus =
   | 'checking'
@@ -73,22 +73,8 @@ function arrayBuffersMatch(buf1: ArrayBuffer | null, arr2: Uint8Array): boolean 
   return true;
 }
 
-/**
- * Primes browser Web Audio API on a user gesture so future siren playback works smoothly.
- */
 export function primeEmergencyAudio(): void {
-  if (typeof window === 'undefined') return;
-  try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
-    }
-    setTimeout(() => {
-      ctx.close().catch(() => {});
-    }, 150);
-  } catch {}
+  unlockEmergencyAudio();
 }
 
 function getAuthHeaders(): Record<string, string> {
@@ -106,6 +92,8 @@ async function getReadyRegistration(): Promise<ServiceWorkerRegistration> {
   let reg = await navigator.serviceWorker.getRegistration('/');
   if (!reg) {
     reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+  } else {
+    reg.update().catch(() => {});
   }
   return navigator.serviceWorker.ready;
 }
@@ -275,7 +263,10 @@ export async function enableBackgroundPush(portalMode: string): Promise<{ ok: bo
     });
     return { ok: true };
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Failed to enable background alerts';
+    const rawMsg = err instanceof Error ? err.message : 'Failed to enable background alerts';
+    const msg = /push service not available|AbortError/i.test(rawMsg)
+      ? 'This browser/WebView has Push Messaging disabled or unavailable. Open CampusShield in Chrome, Edge, or Safari (Add to Home Screen) to receive alerts when closed.'
+      : rawMsg;
     emitState({ error: msg, isBusy: false });
     return { ok: false, error: msg };
   }
@@ -340,6 +331,13 @@ export async function sendTestBackgroundPush(): Promise<{ ok: boolean; error?: s
  */
 export function setupPushWakeBehavior(): void {
   if (typeof window === 'undefined') return;
+
+  // Unlock shared Web AudioContext on the user's first tap anywhere in the app
+  const armAudioOnce = () => {
+    unlockEmergencyAudio();
+  };
+  window.addEventListener('pointerdown', armAudioOnce, { once: true, passive: true });
+  window.addEventListener('keydown', armAudioOnce, { once: true, passive: true });
 
   // Deep-link from closed-app notification tap (e.g. /?sos=INC-... or /?sos=test)
   try {

@@ -23,6 +23,23 @@ function getAudioContext(): AudioContext {
 }
 
 /**
+ * Unlocks/resumes the shared Web AudioContext on a user gesture so incoming alarms play cleanly.
+ */
+export function unlockEmergencyAudio(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const ctx = getAudioContext();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.01);
+  } catch {}
+}
+
+/**
  * Start high-urgency emergency siren (alternating alarm tone)
  */
 export function startEmergencySiren() {

@@ -122,11 +122,32 @@ export function resolveBackendUrl(): string {
     }
   } catch {}
 
-  const savedUrl = localStorage.getItem('cs_backend_url');
-  if (savedUrl) return savedUrl.trim().replace(/\/+$/, '');
+  const envBackend = import.meta.env.VITE_BACKEND_URL
+    ? String(import.meta.env.VITE_BACKEND_URL).trim().replace(/\/+$/, '')
+    : '';
 
-  if (import.meta.env.VITE_BACKEND_URL) {
-    return String(import.meta.env.VITE_BACKEND_URL).trim().replace(/\/+$/, '');
+  const savedUrl = localStorage.getItem('cs_backend_url');
+  if (savedUrl) {
+    const cleanSaved = savedUrl.trim().replace(/\/+$/, '');
+    const isEphemeralTunnel = /\.(trycloudflare\.com|ngrok-free\.app|ngrok\.io|loca\.lt)$/i.test(
+      (() => {
+        try {
+          return new URL(cleanSaved).hostname;
+        } catch {
+          return '';
+        }
+      })()
+    );
+    const isMixedContent = window.location.protocol === 'https:' && cleanSaved.startsWith('http://');
+    if (envBackend && (isEphemeralTunnel || isMixedContent)) {
+      localStorage.removeItem('cs_backend_url');
+      return envBackend;
+    }
+    return cleanSaved;
+  }
+
+  if (envBackend) {
+    return envBackend;
   }
 
   // Desktop Electron App (file://)
