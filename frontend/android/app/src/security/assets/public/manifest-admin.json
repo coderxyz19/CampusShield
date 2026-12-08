@@ -2,9 +2,9 @@
   "id": "campus-shield-admin-pwa",
   "name": "CampusShield Admin Portal",
   "short_name": "CS Admin",
-  "description": "Campus emergency panic station management, spatial mapping, and encrypted incident recordings vault.",
+  "description": "Central Campus Administrator Command: Station Fleet Registry, Spatial Mapping & Encrypted Vault.",
   "start_url": "/admin",
-  "scope": "/admin",
+  "scope": "/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#0b0f19",
@@ -12,9 +12,9 @@
   "categories": ["utilities", "productivity", "management"],
   "icons": [
     {
-      "src": "/icons/admin-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/icons/admin-apple-touch-icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
       "purpose": "any"
     },
     {
@@ -34,25 +34,25 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    },
+    {
+      "src": "/icons/admin-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
   ],
   "shortcuts": [
     {
       "name": "Station Fleet Registry",
       "short_name": "Stations",
-      "url": "/admin?tab=stations",
+      "url": "/admin",
       "icons": [{ "src": "/icons/admin-icon-192.png", "sizes": "192x192" }]
     },
     {
       "name": "Encrypted Evidence Vault",
       "short_name": "Vault",
-      "url": "/admin?tab=recordings",
-      "icons": [{ "src": "/icons/admin-icon-192.png", "sizes": "192x192" }]
-    },
-    {
-      "name": "Compliance Audit Logs",
-      "short_name": "Audit",
-      "url": "/admin?tab=audit",
+      "url": "/admin",
       "icons": [{ "src": "/icons/admin-icon-192.png", "sizes": "192x192" }]
     }
   ]

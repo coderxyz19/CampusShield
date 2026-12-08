@@ -7,16 +7,21 @@
  * - Unified Campus Hub (/)
  */
 
-const CACHE_NAME = 'campus-shield-pwa-v1';
+const CACHE_NAME = 'campus-shield-pwa-v5';
 
 const STATIC_PRECACHE = [
   '/',
   '/index.html',
-  '/manifest.webmanifest',
-  '/manifest-admin.webmanifest',
-  '/manifest-security.webmanifest',
-  '/manifest-student.webmanifest',
+  '/sw-push.js',
+  '/manifest.json',
+  '/manifest-admin.json',
+  '/manifest-security.json',
+  '/manifest-student.json',
   '/favicon.svg',
+  '/icons/admin-apple-touch-icon-180.png',
+  '/icons/security-apple-touch-icon-180.png',
+  '/icons/student-apple-touch-icon-180.png',
+  '/icons/apple-touch-icon-180.png',
   '/icons/admin-icon.svg',
   '/icons/security-icon.svg',
   '/icons/student-icon.svg',
@@ -62,8 +67,19 @@ self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
 
-  // 1. Bypass WebSockets and non-GET requests
-  if (request.method !== 'GET' || url.pathname.startsWith('/socket.io')) {
+  // 1. Bypass WebSockets, non-GET requests, SW scripts, auth/health/push endpoints, and Vite dev modules
+  if (
+    request.method !== 'GET' ||
+    url.pathname === '/sw.js' ||
+    url.pathname === '/sw-push.js' ||
+    url.pathname.startsWith('/socket.io') ||
+    url.pathname.startsWith('/api/auth/') ||
+    url.pathname.startsWith('/api/health') ||
+    url.pathname.startsWith('/api/push/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/')
+  ) {
     return;
   }
 
@@ -86,8 +102,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. API Requests: Network-first with offline JSON fallback
-  if (url.pathname.startsWith('/api/')) {
+  // 3. Read-only API Requests (excluding auth): Network-first with offline JSON fallback
+  if (url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/auth/')) {
     event.respondWith(
       fetch(request).then((networkResponse) => {
         if (networkResponse && networkResponse.status === 200) {
@@ -133,73 +149,8 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// Push Notifications for Emergency Broadcasts
-self.addEventListener('push', (event) => {
-  let data = {
-    title: '🚨 CAMPUS EMERGENCY ALERT',
-    body: 'Panic station activated on campus! Open CampusShield immediately.',
-    icon: '/icons/security-icon-192.png',
-    badge: '/icons/icon-192.png',
-    data: { url: '/security' }
-  };
-
-  try {
-    if (event.data) {
-      const payload = event.data.json();
-      data = { ...data, ...payload };
-    }
-  } catch {
-    if (event.data) {
-      data.body = event.data.text();
-    }
-  }
-
-  const options = {
-    body: data.body,
-    icon: data.icon || '/icons/security-icon-192.png',
-    badge: data.badge || '/icons/icon-192.png',
-    vibrate: [300, 100, 300, 100, 300],
-    data: data.data || { url: '/' },
-    tag: data.tag || 'emergency-alert',
-    renotify: true,
-    requireInteraction: true,
-    actions: [
-      { action: 'open', title: '🚨 View Incident' },
-      { action: 'dismiss', title: 'Dismiss' }
-    ]
-  };
-
-  event.waitUntil(
-    self.registration.showNotification(data.title, options)
-  );
-});
-
-// Notification Click Handler: Deep-link into active mode
-self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-
-  if (event.action === 'dismiss') {
-    return;
-  }
-
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
-
-  event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      // If a window is already open, focus it and navigate
-      for (const client of clientList) {
-        if ('focus' in client) {
-          client.focus();
-          return client.navigate(targetUrl);
-        }
-      }
-      // Otherwise open a new window
-      if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
-      }
-    })
-  );
-});
+// Push & Notification Click Handlers for Background / Closed-App Alerts
+importScripts('/sw-push.js');
 
 // Communication with client pages
 self.addEventListener('message', (event) => {

@@ -241,6 +241,17 @@ export function startEmergencySiren() {
 export function stopEmergencySiren() {
   isAudioActive = false;
 
+  try {
+    const cap = typeof window !== 'undefined'
+      ? (window as unknown as {
+          Capacitor?: { isNativePlatform?: () => boolean; Plugins?: { CampusAlarm?: { silenceCurrentAlarm?: () => Promise<unknown> } } };
+        }).Capacitor
+      : undefined;
+    if (cap?.isNativePlatform?.() && cap.Plugins?.CampusAlarm?.silenceCurrentAlarm) {
+      cap.Plugins.CampusAlarm.silenceCurrentAlarm().catch(() => {});
+    }
+  } catch {}
+
   if (sirenInterval) {
     clearInterval(sirenInterval);
     sirenInterval = null;

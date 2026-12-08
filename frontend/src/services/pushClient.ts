@@ -1,5 +1,28 @@
-import { getApiBaseUrl, isStandaloneMode } from './api';
+import { getApiBaseUrl, isStandaloneMode, resolveBackendUrl } from './api';
 import { startEmergencySiren, stopEmergencySiren, unlockEmergencyAudio } from './soundService';
+
+interface NativeCampusAlarmPlugin {
+  startMonitoring(options: { backendUrl: string }): Promise<{ started: boolean; backendUrl: string }>;
+  stopMonitoring(): Promise<{ stopped: boolean }>;
+  silenceCurrentAlarm(): Promise<{ silenced: boolean }>;
+  triggerTestRing(): Promise<{ triggered: boolean }>;
+  getStatus(): Promise<{ running: boolean; backendUrl: string; isNativeAndroid: boolean }>;
+}
+
+function getNativeCampusAlarm(): NativeCampusAlarmPlugin | null {
+  if (typeof window === 'undefined') return null;
+  const cap = (window as unknown as {
+    Capacitor?: { isNativePlatform?: () => boolean; Plugins?: { CampusAlarm?: NativeCampusAlarmPlugin } };
+  }).Capacitor;
+  if (cap?.isNativePlatform?.() && cap.Plugins?.CampusAlarm) {
+    return cap.Plugins.CampusAlarm;
+  }
+  return null;
+}
+
+export function isNativeAlarmSupported(): boolean {
+  return Boolean(getNativeCampusAlarm());
+}
 
 export type PushSubscriptionStatus =
   | 'checking'
@@ -166,6 +189,22 @@ export async function refreshPushStatus(): Promise<PushClientState> {
  * Silently re-syncs an existing granted Web Push subscription with the backend (and rotates if VAPID key changed).
  */
 export async function syncExistingPushSubscription(portalMode: string): Promise<void> {
+  const nativeAlarm = getNativeCampusAlarm();
+  if (nativeAlarm) {
+    try {
+      const targetBackend = resolveBackendUrl() || 'https://campusshield-backend-durg.onrender.com';
+      await nativeAlarm.startMonitoring({ backendUrl: targetBackend });
+      emitState({ status: 'subscribed', endpoint: 'native://android-foreground-service', error: null });
+    } catch (err: unknown) {
+      emitState({
+        status: 'unsubscribed',
+        endpoint: null,
+        error: err instanceof Error ? err.message : 'Failed to start native background alarm service'
+      });
+    }
+    return;
+  }
+
   if (!isWebPushSupported() || isStandaloneMode()) {
     await refreshPushStatus();
     return;
@@ -202,6 +241,26 @@ export async function syncExistingPushSubscription(portalMode: string): Promise<
  * Requests permission, subscribes to Web Push (VAPID), and registers the device on the backend.
  */
 export async function enableBackgroundPush(portalMode: string): Promise<{ ok: boolean; error?: string }> {
+  const nativeAlarm = getNativeCampusAlarm();
+  if (nativeAlarm) {
+    emitState({ isBusy: true, error: null });
+    try {
+      const targetBackend = resolveBackendUrl() || 'https://campusshield-backend-durg.onrender.com';
+      await nativeAlarm.startMonitoring({ backendUrl: targetBackend });
+      emitState({
+        status: 'subscribed',
+        endpoint: 'native://android-foreground-service',
+        error: null,
+        isBusy: false
+      });
+      return { ok: true };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to start Android background alarm monitor';
+      emitState({ error: msg, isBusy: false });
+      return { ok: false, error: msg };
+    }
+  }
+
   if (!isWebPushSupported()) {
     const msg = 'Background Web Push is not supported in this browser context.';
     emitState({ status: 'unsupported', error: msg });
@@ -273,6 +332,21 @@ export async function enableBackgroundPush(portalMode: string): Promise<{ ok: bo
 }
 
 export async function disableBackgroundPush(): Promise<void> {
+  const nativeAlarm = getNativeCampusAlarm();
+  if (nativeAlarm) {
+    emitState({ isBusy: true, error: null });
+    try {
+      await nativeAlarm.stopMonitoring();
+      emitState({ status: 'unsubscribed', endpoint: null, error: null, isBusy: false });
+    } catch (err: unknown) {
+      emitState({
+        error: err instanceof Error ? err.message : 'Failed to stop native background monitor',
+        isBusy: false
+      });
+    }
+    return;
+  }
+
   if (!isWebPushSupported()) return;
   emitState({ isBusy: true, error: null });
 
@@ -299,6 +373,19 @@ export async function disableBackgroundPush(): Promise<void> {
 
 export async function sendTestBackgroundPush(): Promise<{ ok: boolean; error?: string }> {
   primeEmergencyAudio();
+
+  const nativeAlarm = getNativeCampusAlarm();
+  if (nativeAlarm) {
+    try {
+      await nativeAlarm.triggerTestRing();
+      return { ok: true };
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to trigger native Android buzzer test'
+      };
+    }
+  }
 
   try {
     const reg = await getReadyRegistration();
