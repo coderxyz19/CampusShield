@@ -19,6 +19,7 @@ export default defineConfig(({ mode }) => {
         injectRegister: null, // Dynamic registration after path-based manifest selection
         manifest: false, // Prevents hardcoding static manifest link into index.html
         workbox: {
+          importScripts: ['/sw-push.js'],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,json,woff2}'],
           cleanupOutdatedCaches: true,
           runtimeCaching: [

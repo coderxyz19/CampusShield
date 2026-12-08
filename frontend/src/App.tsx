@@ -6,7 +6,9 @@ import { getModeForRole } from './config/appMode';
 import { Navbar } from './components/Navbar';
 import { EmergencyAlertBanner } from './components/EmergencyAlertBanner';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
+import { BackgroundAlertBanner } from './components/BackgroundAlertBanner';
 import { HardwareSimulator } from './components/HardwareSimulator';
+import { syncExistingPushSubscription, setupPushWakeBehavior } from './services/pushClient';
 import { RoleGuard } from './components/RoleGuard';
 import { AdminDashboard } from './views/AdminDashboard';
 import { SecurityDashboard } from './views/SecurityDashboard';
@@ -46,6 +48,17 @@ const AppContent: React.FC = () => {
     }
   }, [mode]);
 
+  // Hook closed-app Web Push wake & deep-link ringing once on mount
+  useEffect(() => {
+    setupPushWakeBehavior();
+  }, []);
+
+  // Keep already-granted device Web Push subscription synced with active portal & logged-in user
+  useEffect(() => {
+    if (isLoading) return;
+    void syncExistingPushSubscription(mode);
+  }, [isLoading, user?.id, user?.role, mode]);
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-red-600 selection:text-white">
       {/* Mode-Specific Navbar */}
@@ -63,6 +76,9 @@ const AppContent: React.FC = () => {
 
       {/* In-App PWA Install Banner (Android / Chrome & iOS Safari) */}
       <PwaInstallBanner mode={mode} />
+
+      {/* Closed-App Background Ring / Web Push Prompt Banner */}
+      <BackgroundAlertBanner mode={mode} />
 
       {/* Main Content Area: Enforce Role Guard per Mode */}
       <main className="flex-1">

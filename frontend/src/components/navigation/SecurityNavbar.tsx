@@ -17,6 +17,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useEmergency } from '../../context/EmergencyContext';
 import { isFixedBuildTarget } from '../../config/appMode';
+import { BackgroundPushButton } from '../BackgroundPushButton';
 
 interface SecurityNavbarProps {
   onOpenSimulator: () => void;
@@ -104,6 +105,7 @@ export const SecurityNavbar: React.FC<SecurityNavbarProps> = ({
 
         {/* Right Action Icons */}
         <div className="flex items-center space-x-2 sm:space-x-3">
+          <BackgroundPushButton mode="security" />
           {/* Always-visible Shared Server Sync Pill */}
           <button
             type="button"

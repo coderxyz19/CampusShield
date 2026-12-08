@@ -8,6 +8,7 @@ import dotenv from 'dotenv';
 import { initDatabase } from './database/db.js';
 import { seedData } from './seed.js';
 import { initializeSocket } from './socket/index.js';
+import { initWebPush } from './services/pushService.js';
 
 import authRouter from './routes/auth.js';
 import devicesRouter from './routes/devices.js';
@@ -15,6 +16,7 @@ import incidentsRouter from './routes/incidents.js';
 import recordingsRouter from './routes/recordings.js';
 import usersRouter from './routes/users.js';
 import campusRouter from './routes/campus.js';
+import pushRouter from './routes/push.js';
 
 dotenv.config();
 
@@ -56,6 +58,7 @@ app.use('/api/incidents', incidentsRouter);
 app.use('/api/recordings', recordingsRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/campus', campusRouter);
+app.use('/api/push', pushRouter);
 
 // Health Check
 app.get('/api/health', (req, res) => {
@@ -81,6 +84,7 @@ const PORT = process.env.PORT || 5000;
 async function bootstrap() {
   try {
     await initDatabase();
+    await initWebPush();
     await seedData();
 
     server.listen(PORT, '0.0.0.0', () => {

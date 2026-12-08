@@ -10,7 +10,14 @@
     "seed": "node src/seed.js",
     "test": "node test_api.js"
   },
-  "keywords": ["campus", "security", "emergency", "iot", "esp32", "panic-button"],
+  "keywords": [
+    "campus",
+    "security",
+    "emergency",
+    "iot",
+    "esp32",
+    "panic-button"
+  ],
   "author": "CampusShield Team",
   "license": "MIT",
   "dependencies": {
@@ -21,6 +28,7 @@
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
     "pg": "^8.23.1",
-    "socket.io": "^4.8.4"
+    "socket.io": "^4.8.4",
+    "web-push": "^4.0.0"
   }
 }

@@ -12,6 +12,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useEmergency } from '../../context/EmergencyContext';
 import { isFixedBuildTarget } from '../../config/appMode';
+import { BackgroundPushButton } from '../BackgroundPushButton';
 
 interface StudentNavbarProps {
   onOpenReportModal: () => void;
@@ -87,6 +88,7 @@ export const StudentNavbar: React.FC<StudentNavbarProps> = ({
 
         {/* Right Action Icons */}
         <div className="flex items-center space-x-2 sm:space-x-3">
+          <BackgroundPushButton mode="student" />
           {!socketConnected && onOpenServerModal && (
             <button
               type="button"

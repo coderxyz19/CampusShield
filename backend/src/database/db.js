@@ -190,6 +190,26 @@ export async function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_devices_zone ON devices(zone);
     CREATE INDEX IF NOT EXISTS idx_incidents_status ON incidents(status);
     CREATE INDEX IF NOT EXISTS idx_incidents_activated_at ON incidents(activated_at);
+
+    CREATE TABLE IF NOT EXISTS app_config (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      endpoint TEXT UNIQUE NOT NULL,
+      p256dh TEXT NOT NULL,
+      auth TEXT NOT NULL,
+      user_id INTEGER,
+      user_role TEXT,
+      portal_mode TEXT DEFAULT 'all',
+      device_label TEXT,
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY(user_id) REFERENCES users(id)
+    );
   `);
 
   // Safe migration for existing SQLite databases missing college_id
@@ -244,7 +264,7 @@ export const db = {
   run: (sql, params = []) => {
     if (isPostgres) {
       let pgSql = toPgSql(sql);
-      if (/^\s*INSERT\s+INTO\s+(users|incident_acknowledgements|audit_logs|campus_contacts)\b/i.test(pgSql) && !/\bRETURNING\b/i.test(pgSql)) {
+      if (/^\s*INSERT\s+INTO\s+(users|incident_acknowledgements|audit_logs|campus_contacts|push_subscriptions)\b/i.test(pgSql) && !/\bRETURNING\b/i.test(pgSql)) {
         pgSql = `${pgSql.trim().replace(/;$/, '')} RETURNING id`;
       }
       return pgPool.query(pgSql, params).then(res => ({

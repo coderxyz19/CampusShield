@@ -1,0 +1,163 @@
+import React, { useEffect, useState } from 'react';
+import { BellRing, BellOff, Volume2, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import type { AppMode } from '../config/appMode';
+import {
+  subscribePushState,
+  enableBackgroundPush,
+  disableBackgroundPush,
+  sendTestBackgroundPush,
+  type PushClientState
+} from '../services/pushClient';
+import { startEmergencySiren, stopEmergencySiren } from '../services/soundService';
+
+interface BackgroundPushButtonProps {
+  mode: AppMode;
+}
+
+export const BackgroundPushButton: React.FC<BackgroundPushButtonProps> = ({ mode }) => {
+  const [pushState, setPushState] = useState<PushClientState>({
+    status: 'checking',
+    endpoint: null,
+    error: null,
+    isBusy: false
+  });
+  const [showMenu, setShowMenu] = useState(false);
+  const [testFeedback, setTestFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    return subscribePushState(setPushState);
+  }, []);
+
+  if (pushState.status === 'unsupported' || pushState.status === 'checking') {
+    return null;
+  }
+
+  const isSubscribed = pushState.status === 'subscribed';
+  const isDenied = pushState.status === 'denied';
+
+  const handleEnable = async () => {
+    setTestFeedback(null);
+    const res = await enableBackgroundPush(mode);
+    if (res.ok) {
+      setTestFeedback('Background ring enabled! Close or minimize app and tap Test Ring.');
+    }
+  };
+
+  const handleTest = async () => {
+    setTestFeedback('Sending background alert...');
+    const res = await sendTestBackgroundPush();
+    if (res.ok) {
+      startEmergencySiren();
+      setTimeout(() => stopEmergencySiren(), 3500);
+      setTestFeedback('Test alert sent & device rung! Notification should pop up now.');
+    } else {
+      setTestFeedback(res.error || 'Test push failed.');
+    }
+  };
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => {
+          if (!isSubscribed && !isDenied) {
+            void handleEnable();
+          } else {
+            setShowMenu(prev => !prev);
+          }
+        }}
+        disabled={pushState.isBusy}
+        className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
+          isSubscribed
+            ? 'bg-emerald-950/60 border-emerald-700/70 text-emerald-300 hover:bg-emerald-950'
+            : isDenied
+            ? 'bg-red-950/60 border-red-700/70 text-red-300 hover:bg-red-900/70'
+            : 'bg-amber-950/60 border-amber-600/80 text-amber-300 hover:bg-amber-900/70 animate-pulse'
+        }`}
+        title={
+          isSubscribed
+            ? 'Background Push Alerts & Device Ring active (even when app is closed)'
+            : 'Enable background push alerts so this device rings even when the app is closed'
+        }
+      >
+        {pushState.isBusy ? (
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+        ) : isDenied ? (
+          <BellOff className="w-3.5 h-3.5 text-red-400" />
+        ) : (
+          <BellRing className={`w-3.5 h-3.5 ${isSubscribed ? 'text-emerald-400' : 'text-amber-400'}`} />
+        )}
+        <span className="hidden md:inline">
+          {isSubscribed ? 'BG Ring ON' : isDenied ? 'Alerts Blocked' : 'Enable BG Ring'}
+        </span>
+      </button>
+
+      {showMenu && (
+        <div className="absolute right-0 mt-2 w-72 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-3.5 z-50 text-left space-y-2.5">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+            <span className="text-xs font-black text-white flex items-center space-x-1.5">
+              <BellRing className="w-4 h-4 text-emerald-400" />
+              <span>Closed-App Ring & Alerts</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowMenu(false)}
+              className="text-[11px] text-slate-400 hover:text-white"
+            >
+              Close
+            </button>
+          </div>
+
+          {isDenied ? (
+            <div className="p-2.5 rounded-lg bg-red-950/50 border border-red-800/70 text-[11px] text-red-200 flex items-start space-x-2">
+              <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+              <span>
+                Notifications are blocked in your browser/device settings. Enable notifications for this site in Chrome/Safari settings, then reload.
+              </span>
+            </div>
+          ) : (
+            <>
+              <div className="p-2 rounded-lg bg-emerald-950/40 border border-emerald-800/60 text-[11px] text-emerald-200 flex items-start space-x-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <span>
+                  High-priority Web Push is active. This device will receive alert sound & vibration even if this tab or PWA is closed.
+                </span>
+              </div>
+
+              <p className="text-[10px] text-slate-400 leading-relaxed">
+                Tip: Make sure device notification volume & vibration are turned up. Tapping an emergency notification opens CampusShield and plays the full siren loop.
+              </p>
+
+              <div className="flex items-center space-x-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleTest}
+                  className="flex-1 py-2 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center space-x-1.5"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>Test Ring</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void disableBackgroundPush();
+                    setShowMenu(false);
+                  }}
+                  className="py-2 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold"
+                >
+                  Turn Off
+                </button>
+              </div>
+            </>
+          )}
+
+          {(testFeedback || pushState.error) && (
+            <p className="text-[11px] text-amber-300 bg-slate-950/70 border border-slate-800 rounded-lg p-2">
+              {testFeedback || pushState.error}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

@@ -6,6 +6,7 @@ import { getSavedBackendUrl } from '../services/api';
 import { AdminNavbar } from './navigation/AdminNavbar';
 import { SecurityNavbar } from './navigation/SecurityNavbar';
 import { StudentNavbar } from './navigation/StudentNavbar';
+import { BackgroundPushButton } from './BackgroundPushButton';
 
 interface NavbarProps {
   activeMode: AppMode;
@@ -78,6 +79,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         <div className="flex items-center space-x-2">
+          <BackgroundPushButton mode={activeMode} />
           {onOpenServerModal && (
             <button
               type="button"

@@ -17,6 +17,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useEmergency } from '../../context/EmergencyContext';
 import { isFixedBuildTarget } from '../../config/appMode';
+import { BackgroundPushButton } from '../BackgroundPushButton';
 
 interface AdminNavbarProps {
   onOpenSimulator: () => void;
@@ -98,6 +99,7 @@ export const AdminNavbar: React.FC<AdminNavbarProps> = ({
 
         {/* Right Action Icons */}
         <div className="flex items-center space-x-2 sm:space-x-3">
+          <BackgroundPushButton mode="admin" />
           {/* Always-visible Shared Server Sync Pill */}
           <button
             type="button"

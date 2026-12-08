@@ -1,4 +1,5 @@
 import { db } from '../database/db.js';
+import { broadcastPushNotification } from './pushService.js';
 
 let ioInstance = null;
 
@@ -99,6 +100,25 @@ export function dispatchEmergencyAlert(incident, device = null) {
     }
   };
 
+  // Broadcast real Web Push (VAPID) to all subscribed devices (works even when browser/PWA is closed)
+  broadcastPushNotification({
+    type: 'EMERGENCY_ALERT',
+    title: '🚨 CAMPUS EMERGENCY ALERT',
+    body: `Emergency at ${incident.location_name} (${incident.device_id || 'MOBILE SOS'}). Open CampusShield immediately!`,
+    tag: `campus-sos-${incident.id}`,
+    incidentId: incident.id,
+    deviceId: incident.device_id || 'SOS-MOBILE',
+    location: incident.location_name,
+    status: incident.status,
+    severity: incident.severity || 'CRITICAL',
+    icon: '/icons/security-icon-192.png',
+    badge: '/icons/icon-192.png',
+    requireInteraction: true,
+    renotify: true,
+    vibrate: [800, 200, 800, 200, 800, 200, 1000],
+    url: `/?sos=${encodeURIComponent(incident.id)}`
+  });
+
   console.log(`[NotificationService] Emergency notification dispatched for ${incident.id} at ${incident.location_name}`);
   return { formattedAlert, fcmPayload };
 }
@@ -121,6 +141,22 @@ export function dispatchStatusChange(incident, updatedBy) {
 
   if (io) {
     io.emit('emergency:status_change', updatePayload);
+  }
+
+  if (['RESOLVED', 'FALSE_ALARM'].includes(incident.status)) {
+    broadcastPushNotification({
+      type: 'EMERGENCY_RESOLVED',
+      title: '✅ Campus SOS Attended',
+      body: `${incident.location_name} emergency (${incident.id}) was resolved by ${updatedBy?.name || 'Campus Responder'}.`,
+      tag: `campus-sos-${incident.id}`,
+      incidentId: incident.id,
+      status: incident.status,
+      location: incident.location_name,
+      icon: '/icons/student-icon-192.png',
+      badge: '/icons/icon-192.png',
+      silent: true,
+      url: '/'
+    });
   }
 
   console.log(`[NotificationService] Incident ${incident.id} status changed to ${incident.status}`);
