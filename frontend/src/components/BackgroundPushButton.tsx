@@ -44,13 +44,17 @@ export const BackgroundPushButton: React.FC<BackgroundPushButtonProps> = ({ mode
   };
 
   const handleTest = async () => {
-    setTestFeedback('Sending background alert...');
+    // Start audible buzzer synchronously inside click handler BEFORE awaiting network fetch
+    startEmergencySiren();
+    const stopTimer = setTimeout(() => stopEmergencySiren(), 4500);
+    setTestFeedback('Ringing test buzzer & sending background alert...');
+
     const res = await sendTestBackgroundPush();
     if (res.ok) {
-      startEmergencySiren();
-      setTimeout(() => stopEmergencySiren(), 3500);
       setTestFeedback('Test buzzer burst started (3 alerts over ~8s). Lock or minimize screen now to hear it repeat.');
     } else {
+      clearTimeout(stopTimer);
+      stopEmergencySiren();
       setTestFeedback(res.error || 'Test push failed.');
     }
   };

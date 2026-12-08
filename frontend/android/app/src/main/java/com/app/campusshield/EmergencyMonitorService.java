@@ -9,10 +9,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.media.AudioAttributes;
-import android.media.AudioFormat;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
-import android.media.AudioTrack;
+import android.media.MediaPlayer;
+import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.IBinder;
@@ -29,6 +29,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -63,7 +65,7 @@ public class EmergencyMonitorService extends Service {
     private static volatile boolean isRunning = false;
 
     private ScheduledExecutorService scheduler;
-    private AudioTrack buzzerAudioTrack;
+    private MediaPlayer buzzerMediaPlayer;
     private AudioFocusRequest audioFocusRequest;
     private PowerManager.WakeLock alarmWakeLock;
 
@@ -292,14 +294,16 @@ public class EmergencyMonitorService extends Service {
         isBuzzing = false;
         activeBuzzIncidentId = null;
 
-        if (buzzerAudioTrack != null) {
+        if (buzzerMediaPlayer != null) {
             try {
-                buzzerAudioTrack.stop();
+                if (buzzerMediaPlayer.isPlaying()) {
+                    buzzerMediaPlayer.stop();
+                }
             } catch (Exception ignored) {}
             try {
-                buzzerAudioTrack.release();
+                buzzerMediaPlayer.release();
             } catch (Exception ignored) {}
-            buzzerAudioTrack = null;
+            buzzerMediaPlayer = null;
         }
 
         AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -320,63 +324,112 @@ public class EmergencyMonitorService extends Service {
         releaseAlarmWakeLock();
     }
 
+    private File ensureBuzzerWavFile() throws Exception {
+        File wavFile = new File(getCacheDir(), "campus_emergency_buzzer.wav");
+        if (wavFile.exists() && wavFile.length() > 1000) {
+            return wavFile;
+        }
+
+        int sampleRate = 22050;
+        double durationSec = 1.6;
+        int numSamples = (int) (sampleRate * durationSec);
+        int dataSize = numSamples * 2;
+        byte[] bytes = new byte[44 + dataSize];
+
+        bytes[0] = 'R'; bytes[1] = 'I'; bytes[2] = 'F'; bytes[3] = 'F';
+        writeIntLE(bytes, 4, 36 + dataSize);
+        bytes[8] = 'W'; bytes[9] = 'A'; bytes[10] = 'V'; bytes[11] = 'E';
+        bytes[12] = 'f'; bytes[13] = 'm'; bytes[14] = 't'; bytes[15] = ' ';
+        writeIntLE(bytes, 16, 16);
+        writeShortLE(bytes, 20, (short) 1);
+        writeShortLE(bytes, 22, (short) 1);
+        writeIntLE(bytes, 24, sampleRate);
+        writeIntLE(bytes, 28, sampleRate * 2);
+        writeShortLE(bytes, 32, (short) 2);
+        writeShortLE(bytes, 34, (short) 16);
+        bytes[36] = 'd'; bytes[37] = 'a'; bytes[38] = 't'; bytes[39] = 'a';
+        writeIntLE(bytes, 40, dataSize);
+
+        double phase = 0.0;
+        for (int i = 0; i < numSamples; i++) {
+            double t = (double) i / sampleRate;
+            double cyclePos = t % 0.4;
+            boolean isGap = cyclePos > 0.32;
+            double freq = cyclePos < 0.16 ? 2150.0 : 1550.0;
+            phase += (2.0 * Math.PI * freq) / sampleRate;
+
+            double raw = isGap ? 0.0 : (Math.sin(phase) * 0.65 + Math.signum(Math.sin(phase)) * 0.35);
+            double clamped = Math.max(-1.0, Math.min(1.0, raw * 0.92));
+            short sample = (short) (clamped * 32767.0);
+            writeShortLE(bytes, 44 + i * 2, sample);
+        }
+
+        try (FileOutputStream fos = new FileOutputStream(wavFile)) {
+            fos.write(bytes);
+        }
+        return wavFile;
+    }
+
+    private static void writeIntLE(byte[] buf, int offset, int val) {
+        buf[offset] = (byte) (val & 0xFF);
+        buf[offset + 1] = (byte) ((val >> 8) & 0xFF);
+        buf[offset + 2] = (byte) ((val >> 16) & 0xFF);
+        buf[offset + 3] = (byte) ((val >> 24) & 0xFF);
+    }
+
+    private static void writeShortLE(byte[] buf, int offset, short val) {
+        buf[offset] = (byte) (val & 0xFF);
+        buf[offset + 1] = (byte) ((val >> 8) & 0xFF);
+    }
+
     private void startAlarmAudioTrack() {
-        if (buzzerAudioTrack != null) {
+        if (buzzerMediaPlayer != null) {
             return;
         }
 
-        try {
-            int sampleRate = 22050;
-            double durationSec = 1.6;
-            int numSamples = (int) (sampleRate * durationSec);
-            short[] pcm = new short[numSamples];
+        AudioAttributes attrs = new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build();
 
-            double phase = 0.0;
-            for (int i = 0; i < numSamples; i++) {
-                double t = (double) i / sampleRate;
-                double cyclePos = t % 0.4;
-                boolean isGap = cyclePos > 0.32;
-                double freq = cyclePos < 0.16 ? 2150.0 : 1550.0;
-                phase += (2.0 * Math.PI * freq) / sampleRate;
-
-                double raw = isGap ? 0.0 : (Math.sin(phase) * 0.65 + Math.signum(Math.sin(phase)) * 0.35);
-                double clamped = Math.max(-1.0, Math.min(1.0, raw * 0.92));
-                pcm[i] = (short) (clamped * 32767.0);
-            }
-
-            AudioAttributes attrs = new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build();
-
-            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-            if (am != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                    .setAudioAttributes(attrs)
-                    .build();
-                am.requestAudioFocus(audioFocusRequest);
-            }
-
-            AudioFormat format = new AudioFormat.Builder()
-                .setSampleRate(sampleRate)
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                .build();
-
-            int byteSize = numSamples * 2;
-            buzzerAudioTrack = new AudioTrack.Builder()
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (am != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                 .setAudioAttributes(attrs)
-                .setAudioFormat(format)
-                .setBufferSizeInBytes(byteSize)
-                .setTransferMode(AudioTrack.MODE_STATIC)
                 .build();
+            am.requestAudioFocus(audioFocusRequest);
+        }
 
-            buzzerAudioTrack.write(pcm, 0, numSamples);
-            buzzerAudioTrack.setLoopPoints(0, numSamples, -1);
-            buzzerAudioTrack.setVolume(1.0f);
-            buzzerAudioTrack.play();
+        try {
+            File wavFile = ensureBuzzerWavFile();
+            MediaPlayer mp = new MediaPlayer();
+            mp.setAudioAttributes(attrs);
+            mp.setDataSource(wavFile.getAbsolutePath());
+            mp.setLooping(true);
+            mp.setVolume(1.0f, 1.0f);
+            mp.prepare();
+            mp.start();
+            buzzerMediaPlayer = mp;
         } catch (Exception e) {
-            Log.e(TAG, "Failed to start native alarm AudioTrack", e);
+            Log.w(TAG, "WAV MediaPlayer fallback to system alarm ringtone: " + e.getMessage());
+            try {
+                Uri alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+                if (alarmUri == null) {
+                    alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+                }
+                if (alarmUri != null) {
+                    MediaPlayer mp = new MediaPlayer();
+                    mp.setAudioAttributes(attrs);
+                    mp.setDataSource(getApplicationContext(), alarmUri);
+                    mp.setLooping(true);
+                    mp.setVolume(1.0f, 1.0f);
+                    mp.prepare();
+                    mp.start();
+                    buzzerMediaPlayer = mp;
+                }
+            } catch (Exception fallbackEx) {
+                Log.e(TAG, "Failed to start native alarm MediaPlayer", fallbackEx);
+            }
         }
     }
 

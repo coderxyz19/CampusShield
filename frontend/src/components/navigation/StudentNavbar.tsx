@@ -7,7 +7,9 @@ import {
   LayoutGrid,
   Bell,
   HeartHandshake,
-  Server
+  Server,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useEmergency } from '../../context/EmergencyContext';
@@ -28,7 +30,15 @@ export const StudentNavbar: React.FC<StudentNavbarProps> = ({
   onNavigateHome
 }) => {
   const { user, logout } = useAuth();
-  const { activeIncidents, notificationHistory, socketConnected, isStandalone } = useEmergency();
+  const {
+    activeIncidents,
+    notificationHistory,
+    socketConnected,
+    isStandalone,
+    isAudioMutedState,
+    toggleMute,
+    isSirenPlaying
+  } = useEmergency();
 
   const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
@@ -89,6 +99,20 @@ export const StudentNavbar: React.FC<StudentNavbarProps> = ({
         {/* Right Action Icons */}
         <div className="flex items-center space-x-2 sm:space-x-3">
           <BackgroundPushButton mode="student" />
+          <button
+            type="button"
+            onClick={toggleMute}
+            className={`p-2 rounded-lg border transition-all ${
+              isSirenPlaying
+                ? 'bg-red-600 border-red-500 text-white animate-pulse'
+                : isAudioMutedState
+                ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200'
+                : 'bg-slate-800 border-slate-700 text-emerald-400 hover:text-emerald-300'
+            }`}
+            title={isAudioMutedState ? 'Emergency Buzzer Muted (Click to Arm)' : 'Emergency Buzzer Armed'}
+          >
+            {isAudioMutedState ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </button>
           {!socketConnected && onOpenServerModal && (
             <button
               type="button"

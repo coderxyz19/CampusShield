@@ -1,24 +1,25 @@
 /**
  * CampusShield Audio & Buzzer Engine
- * Generates loud continuous hardware-style piezo buzzer + siren playback (WAV loop + Web Audio + vibration + wake lock)
+ * Generates loud continuous hardware-style piezo buzzer + siren playback (WAV data-URI loop + Web Audio + vibration + wake lock)
  */
 
 let audioCtx: AudioContext | null = null;
 let sirenOsc1: OscillatorNode | null = null;
-let sirenOsc2: OscillatorNode | null = null;
 let sirenGain: GainNode | null = null;
 let sirenInterval: ReturnType<typeof setInterval> | null = null;
 let vibrateInterval: ReturnType<typeof setInterval> | null = null;
 let buzzerAudioEl: HTMLAudioElement | null = null;
-let buzzerWavUrl: string | null = null;
+let buzzerWavDataUrl: string | null = null;
 let wakeLockSentinel: { release: () => Promise<void> } | null = null;
 let pendingGestureRetry = false;
 let isAudioActive = false;
 let isAudioMuted = false;
+let isElUnlocked = false;
 
 function getAudioContext(): AudioContext {
   if (!audioCtx) {
-    const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioContextClass =
+      window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     audioCtx = new AudioContextClass();
   }
   if (audioCtx.state === 'suspended') {
@@ -28,12 +29,12 @@ function getAudioContext(): AudioContext {
 }
 
 /**
- * Synthesizes an in-memory 1.6s 16-bit PCM WAV of an urgent Campus Piezo Buzzer + Siren cadence.
- * Played via HTMLAudioElement loop so mobile OS media audio keeps ringing even when screen-locked / minimized.
+ * Synthesizes an in-memory 1.6s 16-bit PCM WAV as a data: URL of an urgent Campus Piezo Buzzer + Siren cadence.
+ * Using data: URL avoids blob revocation and works reliably across Chrome, Safari, and Android WebViews.
  */
-function getBuzzerWavUrl(): string | null {
-  if (buzzerWavUrl) return buzzerWavUrl;
-  if (typeof window === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') {
+function getBuzzerWavDataUrl(): string | null {
+  if (buzzerWavDataUrl) return buzzerWavDataUrl;
+  if (typeof window === 'undefined' || typeof btoa === 'undefined') {
     return null;
   }
 
@@ -42,8 +43,8 @@ function getBuzzerWavUrl(): string | null {
     const durationSec = 1.6;
     const numSamples = Math.floor(sampleRate * durationSec);
     const dataSize = numSamples * 2;
-    const buffer = new ArrayBuffer(44 + dataSize);
-    const view = new DataView(buffer);
+    const bytes = new Uint8Array(44 + dataSize);
+    const view = new DataView(bytes.buffer);
 
     const writeStr = (offset: number, str: string) => {
       for (let i = 0; i < str.length; i += 1) {
@@ -55,9 +56,9 @@ function getBuzzerWavUrl(): string | null {
     view.setUint32(4, 36 + dataSize, true);
     writeStr(8, 'WAVE');
     writeStr(12, 'fmt ');
-    view.setUint32(16, 16, true); // PCM header size
-    view.setUint16(20, 1, true); // Linear PCM
-    view.setUint16(22, 1, true); // Mono
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
     view.setUint32(24, sampleRate, true);
     view.setUint32(28, sampleRate * 2, true);
     view.setUint16(32, 2, true);
@@ -68,20 +69,23 @@ function getBuzzerWavUrl(): string | null {
     let phase = 0;
     for (let i = 0; i < numSamples; i += 1) {
       const t = i / sampleRate;
-      const cyclePos = t % 0.4; // 4 rapid 0.4s buzzer pulses per 1.6s loop
+      const cyclePos = t % 0.4;
       const isGap = cyclePos > 0.32;
-      const freq = cyclePos < 0.16 ? 2150 : 1550; // Urgent piezo alternating buzzer pitch
+      const freq = cyclePos < 0.16 ? 2150 : 1550;
       phase += (2 * Math.PI * freq) / sampleRate;
 
-      // Soft-clipped square/saw blend for loud, cutting hardware buzzer sound
-      const raw = isGap ? 0 : Math.sin(phase) * 0.7 + Math.sign(Math.sin(phase)) * 0.3;
-      const sample = Math.max(-1, Math.min(1, raw * 0.85));
+      const raw = isGap ? 0 : Math.sin(phase) * 0.65 + Math.sign(Math.sin(phase)) * 0.35;
+      const sample = Math.max(-1, Math.min(1, raw * 0.92));
       view.setInt16(44 + i * 2, Math.floor(sample * 32767), true);
     }
 
-    const blob = new Blob([buffer], { type: 'audio/wav' });
-    buzzerWavUrl = URL.createObjectURL(blob);
-    return buzzerWavUrl;
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    buzzerWavDataUrl = `data:audio/wav;base64,${btoa(binary)}`;
+    return buzzerWavDataUrl;
   } catch {
     return null;
   }
@@ -90,7 +94,7 @@ function getBuzzerWavUrl(): string | null {
 function getBuzzerAudioElement(): HTMLAudioElement | null {
   if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
   if (!buzzerAudioEl) {
-    const wavUrl = getBuzzerWavUrl();
+    const wavUrl = getBuzzerWavDataUrl();
     if (!wavUrl) return null;
     buzzerAudioEl = new Audio(wavUrl);
     buzzerAudioEl.loop = true;
@@ -122,6 +126,7 @@ function scheduleGestureUnlockRetry() {
   pendingGestureRetry = true;
   const retry = () => {
     pendingGestureRetry = false;
+    unlockEmergencyAudio();
     if (isAudioActive && !isAudioMuted) {
       startAudioEngines();
     }
@@ -135,28 +140,33 @@ function startAudioEngines() {
   // 1. HTMLAudioElement WAV loop (continues in background tabs / locked phone screens)
   try {
     const audioEl = getBuzzerAudioElement();
-    if (audioEl && audioEl.paused) {
-      audioEl.play().then(attachMediaSessionMetadata).catch(() => {
-        scheduleGestureUnlockRetry();
-      });
-    } else if (audioEl) {
-      attachMediaSessionMetadata();
+    if (audioEl) {
+      audioEl.muted = false;
+      audioEl.volume = 1.0;
+      if (audioEl.paused) {
+        audioEl.play().then(attachMediaSessionMetadata).catch(() => {
+          scheduleGestureUnlockRetry();
+        });
+      } else {
+        attachMediaSessionMetadata();
+      }
     }
-  } catch {}
+  } catch {
+    scheduleGestureUnlockRetry();
+  }
 
   // 2. Web Audio synthesizer backup/overlay
   try {
     const ctx = getAudioContext();
     if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {
-        scheduleGestureUnlockRetry();
-      });
+      ctx.resume().catch(() => {});
+      scheduleGestureUnlockRetry();
     }
 
     if (!sirenOsc1) {
       const now = ctx.currentTime;
       sirenGain = ctx.createGain();
-      sirenGain.gain.setValueAtTime(0.32, now);
+      sirenGain.gain.setValueAtTime(0.35, now);
       sirenGain.connect(ctx.destination);
 
       sirenOsc1 = ctx.createOscillator();
@@ -168,6 +178,9 @@ function startAudioEngines() {
       let high = true;
       sirenInterval = setInterval(() => {
         if (!sirenOsc1 || !audioCtx) return;
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
         const targetFreq = high ? 2100 : 1250;
         sirenOsc1.frequency.exponentialRampToValueAtTime(targetFreq, audioCtx.currentTime + 0.18);
         high = !high;
@@ -179,7 +192,8 @@ function startAudioEngines() {
 }
 
 /**
- * Unlocks/resumes the shared Web AudioContext & Audio playback on a user gesture so incoming alarms play cleanly.
+ * Unlocks/resumes BOTH the shared AudioContext AND the HTMLAudioElement inside a user gesture
+ * so later incoming Socket.IO / background emergencies play loudly without autoplay blocks.
  */
 export function unlockEmergencyAudio(): void {
   if (typeof window === 'undefined') return;
@@ -193,8 +207,28 @@ export function unlockEmergencyAudio(): void {
     osc.start();
     osc.stop(ctx.currentTime + 0.01);
   } catch {}
-  // Pre-warm WAV blob so it starts with zero latency on emergency
-  getBuzzerAudioElement();
+
+  if (!isElUnlocked && !isAudioActive) {
+    try {
+      const audioEl = getBuzzerAudioElement();
+      if (audioEl) {
+        audioEl.muted = true;
+        audioEl
+          .play()
+          .then(() => {
+            isElUnlocked = true;
+            if (!isAudioActive) {
+              audioEl.pause();
+              audioEl.currentTime = 0;
+            }
+            audioEl.muted = false;
+          })
+          .catch(() => {
+            audioEl.muted = false;
+          });
+      }
+    } catch {}
+  }
 }
 
 /**
@@ -206,7 +240,6 @@ export function startEmergencySiren() {
   if (!isAudioActive) {
     isAudioActive = true;
 
-    // Continuous vibration pattern on mobile devices
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try {
         navigator.vibrate([800, 250, 800, 250, 800]);
@@ -221,13 +254,17 @@ export function startEmergencySiren() {
       }
     }
 
-    // Request Screen Wake Lock while ringing so responder sees live alert immediately
     try {
-      const wakeLockApi = (navigator as unknown as { wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock;
+      const wakeLockApi = (navigator as unknown as {
+        wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+      }).wakeLock;
       if (wakeLockApi && !wakeLockSentinel) {
-        wakeLockApi.request('screen').then(sentinel => {
-          wakeLockSentinel = sentinel;
-        }).catch(() => {});
+        wakeLockApi
+          .request('screen')
+          .then(sentinel => {
+            wakeLockSentinel = sentinel;
+          })
+          .catch(() => {});
       }
     } catch {}
   }
@@ -242,11 +279,12 @@ export function stopEmergencySiren() {
   isAudioActive = false;
 
   try {
-    const cap = typeof window !== 'undefined'
-      ? (window as unknown as {
-          Capacitor?: { isNativePlatform?: () => boolean; Plugins?: { CampusAlarm?: { silenceCurrentAlarm?: () => Promise<unknown> } } };
-        }).Capacitor
-      : undefined;
+    const cap =
+      typeof window !== 'undefined'
+        ? (window as unknown as {
+            Capacitor?: { isNativePlatform?: () => boolean; Plugins?: { CampusAlarm?: { silenceCurrentAlarm?: () => Promise<unknown> } } };
+          }).Capacitor
+        : undefined;
     if (cap?.isNativePlatform?.() && cap.Plugins?.CampusAlarm?.silenceCurrentAlarm) {
       cap.Plugins.CampusAlarm.silenceCurrentAlarm().catch(() => {});
     }
@@ -287,13 +325,6 @@ export function stopEmergencySiren() {
     } catch {}
     sirenOsc1 = null;
   }
-  if (sirenOsc2) {
-    try {
-      sirenOsc2.stop();
-      sirenOsc2.disconnect();
-    } catch {}
-    sirenOsc2 = null;
-  }
   if (sirenGain) {
     try {
       sirenGain.disconnect();
@@ -315,7 +346,7 @@ export function playHardwareBuzzerBeep(freq = 2400, durationMs = 250) {
     osc.type = 'square';
     osc.frequency.setValueAtTime(freq, ctx.currentTime);
 
-    gain.gain.setValueAtTime(0.18, ctx.currentTime);
+    gain.gain.setValueAtTime(0.22, ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durationMs / 1000);
 
     osc.connect(gain);
@@ -368,19 +399,22 @@ export function triggerDesktopNotification(title: string, body: string, incident
     };
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistration().then(reg => {
-        if (reg && 'showNotification' in reg) {
-          reg.showNotification(title, notifOptions).catch(() => {});
-          return;
-        }
-        try {
-          const notif = new Notification(title, notifOptions);
-          notif.onclick = () => {
-            window.focus();
-            notif.close();
-          };
-        } catch {}
-      }).catch(() => {});
+      navigator.serviceWorker
+        .getRegistration()
+        .then(reg => {
+          if (reg && 'showNotification' in reg) {
+            reg.showNotification(title, notifOptions).catch(() => {});
+            return;
+          }
+          try {
+            const notif = new Notification(title, notifOptions);
+            notif.onclick = () => {
+              window.focus();
+              notif.close();
+            };
+          } catch {}
+        })
+        .catch(() => {});
       return;
     }
 

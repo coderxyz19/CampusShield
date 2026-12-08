@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertOctagon, BellRing, MapPin, CheckCircle2, X, PowerOff, ShieldCheck } from 'lucide-react';
+import { AlertOctagon, BellRing, MapPin, CheckCircle2, X, PowerOff, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
 import { useEmergency } from '../context/EmergencyContext';
 import { useAuth } from '../context/AuthContext';
 
@@ -18,7 +18,9 @@ export const EmergencyAlertBanner: React.FC<EmergencyAlertBannerProps> = ({
     dismissAlertBanner,
     dismissResolvedNotice,
     acknowledgeIncident,
-    resolveEmergency
+    resolveEmergency,
+    isSirenPlaying,
+    toggleSirenAudio
   } = useEmergency();
   const { user } = useAuth();
   const [isTurningOff, setIsTurningOff] = useState(false);
@@ -122,6 +124,20 @@ export const EmergencyAlertBanner: React.FC<EmergencyAlertBannerProps> = ({
 
           {/* Action Buttons */}
           <div className="flex flex-wrap items-center gap-2 self-end md:self-center">
+            <button
+              type="button"
+              onClick={toggleSirenAudio}
+              className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all border flex items-center space-x-1.5 active:scale-95 ${
+                isSirenPlaying
+                  ? 'bg-red-950/70 hover:bg-red-900 border-red-300/60 text-white'
+                  : 'bg-white text-red-700 hover:bg-red-50 border-white shadow-md animate-pulse'
+              }`}
+              title={isSirenPlaying ? 'Mute buzzer on this device' : 'Tap to ring loud emergency buzzer on this device'}
+            >
+              {isSirenPlaying ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+              <span>{isSirenPlaying ? 'Silence Buzzer' : 'Ring Buzzer'}</span>
+            </button>
+
             {onFocusMap && activeAlert.latitude && (
               <button
                 onClick={() => onFocusMap(activeAlert.latitude, activeAlert.longitude)}
