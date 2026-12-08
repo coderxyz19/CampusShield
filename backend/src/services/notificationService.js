@@ -1,5 +1,9 @@
 import { db } from '../database/db.js';
-import { broadcastPushNotification } from './pushService.js';
+import {
+  broadcastPushNotification,
+  startIncidentPushRingLoop,
+  stopIncidentPushRingLoop
+} from './pushService.js';
 
 let ioInstance = null;
 
@@ -100,10 +104,9 @@ export function dispatchEmergencyAlert(incident, device = null) {
     }
   };
 
-  // Broadcast real Web Push (VAPID) to all subscribed devices (works even when browser/PWA is closed)
-  broadcastPushNotification({
+  const buildEmergencyPushPayload = (pulse = 0) => ({
     type: 'EMERGENCY_ALERT',
-    title: '🚨 CAMPUS EMERGENCY ALERT',
+    title: pulse > 0 ? '🚨 URGENT: CAMPUS SOS UNATTENDED!' : '🚨 CAMPUS EMERGENCY ALERT',
     body: `Emergency at ${incident.location_name} (${incident.device_id || 'MOBILE SOS'}). Open CampusShield immediately!`,
     tag: `campus-sos-${incident.id}`,
     incidentId: incident.id,
@@ -115,9 +118,16 @@ export function dispatchEmergencyAlert(incident, device = null) {
     badge: '/icons/icon-192.png',
     requireInteraction: true,
     renotify: true,
-    vibrate: [800, 200, 800, 200, 800, 200, 1000],
+    silent: false,
+    vibrate: [1000, 200, 1000, 200, 1000, 200, 1000],
     url: `/?sos=${encodeURIComponent(incident.id)}`
   });
+
+  // Broadcast immediate Web Push (VAPID) and repeat every 5s while incident remains ACTIVE
+  broadcastPushNotification(buildEmergencyPushPayload(0));
+  if (incident.status === 'ACTIVE') {
+    startIncidentPushRingLoop(incident.id, buildEmergencyPushPayload);
+  }
 
   console.log(`[NotificationService] Emergency notification dispatched for ${incident.id} at ${incident.location_name}`);
   return { formattedAlert, fcmPayload };
@@ -143,7 +153,25 @@ export function dispatchStatusChange(incident, updatedBy) {
     io.emit('emergency:status_change', updatePayload);
   }
 
-  if (['RESOLVED', 'FALSE_ALARM'].includes(incident.status)) {
+  if (incident.status !== 'ACTIVE') {
+    stopIncidentPushRingLoop(incident.id);
+  }
+
+  if (['ACKNOWLEDGED', 'RESPONDING'].includes(incident.status)) {
+    broadcastPushNotification({
+      type: 'EMERGENCY_ATTENDED',
+      title: `👁️ Campus SOS ${incident.status === 'RESPONDING' ? 'Dispatching' : 'Acknowledged'}`,
+      body: `${incident.location_name} emergency (${incident.id}) is being looked into by ${updatedBy?.name || 'Campus Security'}.`,
+      tag: `campus-sos-${incident.id}`,
+      incidentId: incident.id,
+      status: incident.status,
+      location: incident.location_name,
+      icon: '/icons/security-icon-192.png',
+      badge: '/icons/icon-192.png',
+      silent: true,
+      url: '/'
+    });
+  } else if (['RESOLVED', 'FALSE_ALARM'].includes(incident.status)) {
     broadcastPushNotification({
       type: 'EMERGENCY_RESOLVED',
       title: '✅ Campus SOS Attended',

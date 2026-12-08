@@ -9,9 +9,64 @@ let initialized = false;
 let initPromise = null;
 let cachedPublicKey = null;
 let notificationSender = sendNotification;
+const activeRingTimers = new Map();
 
 export function setNotificationSender(senderFn) {
   notificationSender = senderFn || sendNotification;
+}
+
+export function stopIncidentPushRingLoop(incidentId) {
+  if (!incidentId) return;
+  const entry = activeRingTimers.get(incidentId);
+  if (entry) {
+    clearInterval(entry.timer);
+    activeRingTimers.delete(incidentId);
+    console.log(`[PushService] Stopped repeating buzzer push loop for ${incidentId}.`);
+  }
+}
+
+export function stopAllIncidentPushRings() {
+  for (const incidentId of Array.from(activeRingTimers.keys())) {
+    stopIncidentPushRingLoop(incidentId);
+  }
+}
+
+export function startIncidentPushRingLoop(incidentId, payloadBuilder, options = {}) {
+  if (!incidentId || typeof payloadBuilder !== 'function') return;
+  stopIncidentPushRingLoop(incidentId);
+
+  const intervalMs = Math.max(100, Number(options.intervalMs) || 5000);
+  const maxPulses = Math.max(1, Number(options.maxPulses) || 36); // ~3 minutes at 5s interval
+  let pulseCount = 0;
+
+  const timer = setInterval(async () => {
+    pulseCount += 1;
+    try {
+      // Stop immediately if incident was acknowledged, responded to, resolved, or exceeded safety cap
+      const row = await db.get('SELECT status FROM incidents WHERE id = ?', [incidentId]);
+      if (row && row.status !== 'ACTIVE') {
+        stopIncidentPushRingLoop(incidentId);
+        return;
+      }
+      if (pulseCount > maxPulses) {
+        stopIncidentPushRingLoop(incidentId);
+        return;
+      }
+
+      const subs = await db.all('SELECT COUNT(*) as count FROM push_subscriptions');
+      if (!Number(subs[0]?.count || 0)) {
+        return;
+      }
+
+      const payload = payloadBuilder(pulseCount);
+      await broadcastPushNotification(payload);
+    } catch (err) {
+      console.warn(`[PushService] Ring loop tick error for ${incidentId}:`, err?.message || err);
+    }
+  }, intervalMs);
+
+  timer.unref?.();
+  activeRingTimers.set(incidentId, { timer, startedAt: Date.now() });
 }
 
 async function upsertConfig(key, value) {
@@ -176,25 +231,49 @@ export async function broadcastPushNotification(payload) {
   }
 }
 
-export async function sendTestPushToEndpoint(endpoint) {
+export async function sendTestPushToEndpoint(endpoint, { burstCount = 3, intervalMs = 4000 } = {}) {
   await initWebPush();
-  const sub = await db.get('SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE endpoint = ?', [String(endpoint).trim()]);
+  const cleanEndpoint = String(endpoint).trim();
+  const sub = await db.get('SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE endpoint = ?', [cleanEndpoint]);
   if (!sub) {
     return null;
   }
 
-  const payload = {
+  const buildTestPayload = (pulse = 1) => ({
     type: 'TEST_ALERT',
-    title: '🔔 CampusShield Background Ring Test',
-    body: 'Background alerts are active! Your device will alert you immediately even when CampusShield is closed.',
+    title: pulse > 1 ? `🚨 CampusShield Buzzer Test (${pulse}/${burstCount})` : '🚨 CampusShield Buzzer Ring Test',
+    body: 'Repeating emergency alert active! Real SOS alerts keep ringing until Security/Admin looks into the emergency.',
     tag: 'campus-sos-test',
     icon: '/icons/security-icon-192.png',
     badge: '/icons/icon-192.png',
     requireInteraction: true,
     renotify: true,
-    vibrate: [500, 200, 500, 200, 500],
+    silent: false,
+    vibrate: [1000, 200, 1000, 200, 1000],
     url: '/?sos=test'
-  };
+  });
 
-  return sendToSingleSubscription(sub, JSON.stringify(payload), { TTL: 60, urgency: 'high' });
+  const firstResult = await sendToSingleSubscription(sub, JSON.stringify(buildTestPayload(1)), {
+    TTL: 60,
+    urgency: 'high'
+  });
+
+  if (firstResult.ok && burstCount > 1) {
+    for (let i = 2; i <= burstCount; i += 1) {
+      const t = setTimeout(async () => {
+        try {
+          const latestSub = await db.get('SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE endpoint = ?', [cleanEndpoint]);
+          if (latestSub) {
+            await sendToSingleSubscription(latestSub, JSON.stringify(buildTestPayload(i)), {
+              TTL: 60,
+              urgency: 'high'
+            });
+          }
+        } catch {}
+      }, (i - 1) * intervalMs);
+      t.unref?.();
+    }
+  }
+
+  return firstResult;
 }

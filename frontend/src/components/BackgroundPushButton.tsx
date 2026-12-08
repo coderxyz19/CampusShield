@@ -49,7 +49,7 @@ export const BackgroundPushButton: React.FC<BackgroundPushButtonProps> = ({ mode
     if (res.ok) {
       startEmergencySiren();
       setTimeout(() => stopEmergencySiren(), 3500);
-      setTestFeedback('Test alert sent & device rung! Notification should pop up now.');
+      setTestFeedback('Test buzzer burst started (3 alerts over ~8s). Lock or minimize screen now to hear it repeat.');
     } else {
       setTestFeedback(res.error || 'Test push failed.');
     }

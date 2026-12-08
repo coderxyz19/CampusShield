@@ -357,10 +357,11 @@ export function setupPushWakeBehavior(): void {
     navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
       const msgType = event.data?.type;
       if (msgType === 'PUSH_EMERGENCY_ALERT' || msgType === 'EMERGENCY_NOTIFICATION_CLICK') {
-        if (event.data?.data?.type !== 'EMERGENCY_RESOLVED') {
+        const innerType = event.data?.payload?.type || event.data?.data?.type;
+        if (!['EMERGENCY_RESOLVED', 'EMERGENCY_ATTENDED', 'TEST_ALERT'].includes(innerType)) {
           startEmergencySiren();
         }
-      } else if (msgType === 'PUSH_EMERGENCY_RESOLVED') {
+      } else if (msgType === 'PUSH_EMERGENCY_RESOLVED' || msgType === 'PUSH_EMERGENCY_ATTENDED') {
         stopEmergencySiren();
       }
     });

@@ -34,27 +34,30 @@ self.addEventListener('push', (event) => {
       includeUncontrolled: true
     });
 
-    if (data.type === 'EMERGENCY_RESOLVED') {
+    if (data.type === 'EMERGENCY_RESOLVED' || data.type === 'EMERGENCY_ATTENDED') {
       const targetTag = data.tag || (data.incidentId ? `campus-sos-${data.incidentId}` : 'campus-emergency-alert');
       const existing = await self.registration.getNotifications({ tag: targetTag });
       existing.forEach((n) => n.close());
 
+      const msgType = data.type === 'EMERGENCY_ATTENDED' ? 'PUSH_EMERGENCY_ATTENDED' : 'PUSH_EMERGENCY_RESOLVED';
       for (const client of windowClients) {
-        client.postMessage({ type: 'PUSH_EMERGENCY_RESOLVED', payload: data });
+        client.postMessage({ type: msgType, payload: data });
       }
 
       await self.registration.showNotification(
-        data.title || '✅ Campus SOS Attended',
+        data.title || (data.type === 'EMERGENCY_ATTENDED' ? '👁️ Campus SOS Being Looked Into' : '✅ Campus SOS Attended'),
         {
-          body: data.body || 'Campus emergency has been attended to and resolved.',
+          body: data.body || 'Campus emergency is being attended to.',
           icon: data.icon || '/icons/student-icon-192.png',
           badge: data.badge || '/icons/icon-192.png',
-          tag: `campus-sos-resolved-${data.incidentId || Date.now()}`,
+          tag: targetTag,
+          renotify: false,
+          requireInteraction: false,
           silent: true,
           data: {
             url: data.url || '/',
             incidentId: data.incidentId || null,
-            type: 'EMERGENCY_RESOLVED'
+            type: data.type
           }
         }
       );
