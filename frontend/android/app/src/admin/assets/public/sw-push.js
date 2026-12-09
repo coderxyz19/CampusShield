@@ -43,19 +43,28 @@ self.addEventListener('push', (event) => {
   }
 
   event.waitUntil((async () => {
-    const windowClients = await self.clients.matchAll({
-      type: 'window',
-      includeUncontrolled: true
-    });
+    let windowClients = [];
+    try {
+      windowClients = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true
+      });
+    } catch {
+      windowClients = [];
+    }
 
     const baseTag = data.tag || (data.incidentId ? `campus-sos-${data.incidentId}` : 'campus-emergency-alert');
 
     if (data.type === 'EMERGENCY_RESOLVED' || data.type === 'EMERGENCY_ATTENDED') {
-      await closeNotificationsForIncident(data.incidentId, baseTag);
+      try {
+        await closeNotificationsForIncident(data.incidentId, baseTag);
+      } catch {}
 
       const msgType = data.type === 'EMERGENCY_ATTENDED' ? 'PUSH_EMERGENCY_ATTENDED' : 'PUSH_EMERGENCY_RESOLVED';
       for (const client of windowClients) {
-        client.postMessage({ type: msgType, payload: data });
+        try {
+          client.postMessage({ type: msgType, payload: data });
+        } catch {}
       }
 
       await self.registration.showNotification(
@@ -79,11 +88,15 @@ self.addEventListener('push', (event) => {
     }
 
     for (const client of windowClients) {
-      client.postMessage({ type: 'PUSH_EMERGENCY_ALERT', payload: data });
+      try {
+        client.postMessage({ type: 'PUSH_EMERGENCY_ALERT', payload: data });
+      } catch {}
     }
 
     // Close previous alert for the same incident and rotate tag so Android OS plays sound + vibration cleanly on every pulse
-    await closeNotificationsForIncident(data.incidentId, baseTag);
+    try {
+      await closeNotificationsForIncident(data.incidentId, baseTag);
+    } catch {}
     const freshTag = `${baseTag}-${Date.now()}`;
 
     const options = {

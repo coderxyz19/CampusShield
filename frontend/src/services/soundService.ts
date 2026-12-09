@@ -15,6 +15,35 @@ let pendingGestureRetry = false;
 let isAudioActive = false;
 let isAudioMuted = false;
 let isElUnlocked = false;
+let lastNotifiedPlayback = false;
+const playbackListeners = new Set<(playing: boolean) => void>();
+
+function notifyPlaybackState(playing: boolean) {
+  if (lastNotifiedPlayback === playing) return;
+  lastNotifiedPlayback = playing;
+  for (const listener of playbackListeners) {
+    try {
+      listener(playing);
+    } catch {}
+  }
+}
+
+export function isSirenAudible(): boolean {
+  if (!isAudioActive || isAudioMuted) return false;
+  const elPlaying = Boolean(buzzerAudioEl && !buzzerAudioEl.paused);
+  const ctxRunning = Boolean(audioCtx && audioCtx.state === 'running' && sirenOsc1);
+  return elPlaying || ctxRunning;
+}
+
+export function subscribeAudioPlaybackState(listener: (playing: boolean) => void): () => void {
+  playbackListeners.add(listener);
+  try {
+    listener(isSirenAudible());
+  } catch {}
+  return () => {
+    playbackListeners.delete(listener);
+  };
+}
 
 function getAudioContext(): AudioContext {
   if (!audioCtx) {
@@ -144,14 +173,22 @@ function startAudioEngines() {
       audioEl.muted = false;
       audioEl.volume = 1.0;
       if (audioEl.paused) {
-        audioEl.play().then(attachMediaSessionMetadata).catch(() => {
+        audioEl.play().then(() => {
+          attachMediaSessionMetadata();
+          if (isAudioActive && !isAudioMuted) {
+            notifyPlaybackState(true);
+          }
+        }).catch(() => {
+          notifyPlaybackState(isSirenAudible());
           scheduleGestureUnlockRetry();
         });
       } else {
         attachMediaSessionMetadata();
+        notifyPlaybackState(true);
       }
     }
   } catch {
+    notifyPlaybackState(isSirenAudible());
     scheduleGestureUnlockRetry();
   }
 
@@ -159,7 +196,11 @@ function startAudioEngines() {
   try {
     const ctx = getAudioContext();
     if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
+      ctx.resume().then(() => {
+        if (isAudioActive && !isAudioMuted) {
+          notifyPlaybackState(true);
+        }
+      }).catch(() => {});
       scheduleGestureUnlockRetry();
     }
 
@@ -175,18 +216,27 @@ function startAudioEngines() {
       sirenOsc1.connect(sirenGain);
       sirenOsc1.start();
 
+      if (ctx.state === 'running') {
+        notifyPlaybackState(true);
+      }
+
       let high = true;
       sirenInterval = setInterval(() => {
         if (!sirenOsc1 || !audioCtx) return;
         if (audioCtx.state === 'suspended') {
           audioCtx.resume().catch(() => {});
+        } else if (isAudioActive && !isAudioMuted) {
+          notifyPlaybackState(true);
         }
         const targetFreq = high ? 2100 : 1250;
         sirenOsc1.frequency.exponentialRampToValueAtTime(targetFreq, audioCtx.currentTime + 0.18);
         high = !high;
       }, 280);
+    } else if (ctx.state === 'running') {
+      notifyPlaybackState(true);
     }
   } catch {
+    notifyPlaybackState(isSirenAudible());
     scheduleGestureUnlockRetry();
   }
 }
@@ -277,6 +327,7 @@ export function startEmergencySiren() {
  */
 export function stopEmergencySiren() {
   isAudioActive = false;
+  notifyPlaybackState(false);
 
   try {
     const cap =

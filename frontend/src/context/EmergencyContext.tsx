@@ -8,6 +8,7 @@ import {
   playHardwareBuzzerBeep,
   toggleAudioMute,
   isMuted,
+  subscribeAudioPlaybackState,
   triggerDesktopNotification
 } from '../services/soundService';
 import { useAuth } from './AuthContext';
@@ -115,7 +116,6 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       notifiedIncidentIdsRef.current.add(alert.incidentId);
       if (!isMuted()) {
         startEmergencySiren();
-        setIsSirenPlaying(true);
       }
       triggerDesktopNotification(
         alert.title,
@@ -164,7 +164,6 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const hasActive = ongoing.some(i => i.status === 'ACTIVE');
       if (hasActive && !isMuted()) {
         startEmergencySiren();
-        setIsSirenPlaying(true);
       } else if (!hasActive) {
         stopEmergencySiren();
         setIsSirenPlaying(false);
@@ -396,13 +395,16 @@ export const EmergencyProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setResolvedNotice(null);
   };
 
+  useEffect(() => {
+    return subscribeAudioPlaybackState(setIsSirenPlaying);
+  }, []);
+
   const toggleSirenAudio = () => {
     if (isSirenPlaying) {
       stopEmergencySiren();
       setIsSirenPlaying(false);
     } else {
       startEmergencySiren();
-      setIsSirenPlaying(true);
     }
   };
 

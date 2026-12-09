@@ -5,6 +5,7 @@ import {
   savePushSubscription,
   removePushSubscription,
   getSubscriptionCount,
+  getLastPushDelivery,
   sendTestPushToEndpoint
 } from '../services/pushService.js';
 
@@ -21,7 +22,8 @@ router.get('/vapid-public-key', async (req, res) => {
     res.json({
       enabled: true,
       publicKey,
-      subscriptionCount
+      subscriptionCount,
+      lastDelivery: getLastPushDelivery()
     });
   } catch (err) {
     console.error('[PushRoute] VAPID key error:', err);

@@ -10,9 +10,43 @@ let initPromise = null;
 let cachedPublicKey = null;
 let notificationSender = sendNotification;
 const activeRingTimers = new Map();
+let lastDelivery = null;
+
+function extractEndpointHost(endpoint) {
+  try {
+    return new URL(endpoint).host || 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+function recordDelivery(type, results) {
+  const sent = results.filter(r => r.ok).length;
+  const failed = results.length - sent;
+  lastDelivery = {
+    at: new Date().toISOString(),
+    type: type || 'UNKNOWN',
+    total: results.length,
+    sent,
+    failed,
+    results: results.map(r => ({
+      host: extractEndpointHost(r.endpoint),
+      ok: Boolean(r.ok),
+      statusCode: r.statusCode || (r.ok ? 201 : 0),
+      ...(r.ok ? {} : { error: String(r.error || 'Push delivery failed').slice(0, 120) })
+    }))
+  };
+}
+
+export function getLastPushDelivery() {
+  return lastDelivery;
+}
 
 export function setNotificationSender(senderFn) {
   notificationSender = senderFn || sendNotification;
+  if (!senderFn) {
+    lastDelivery = null;
+  }
 }
 
 export function stopIncidentPushRingLoop(incidentId) {
@@ -221,6 +255,8 @@ export async function broadcastPushNotification(payload) {
       subscriptions.map(sub => sendToSingleSubscription(sub, payloadStr, options))
     );
 
+    recordDelivery(payload?.type || 'EMERGENCY_ALERT', results);
+
     const sent = results.filter(r => r.ok).length;
     const failed = results.length - sent;
     console.log(`[PushService] Broadcast complete: ${sent} delivered, ${failed} failed (total ${results.length}).`);
@@ -257,6 +293,8 @@ export async function sendTestPushToEndpoint(endpoint, { burstCount = 3, interva
     TTL: 60,
     urgency: 'high'
   });
+
+  recordDelivery('TEST_ALERT', [firstResult]);
 
   if (firstResult.ok && burstCount > 1) {
     for (let i = 2; i <= burstCount; i += 1) {

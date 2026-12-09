@@ -7,7 +7,7 @@
  * - Unified Campus Hub (/)
  */
 
-const CACHE_NAME = 'campus-shield-pwa-v7';
+const CACHE_NAME = 'campus-shield-pwa-v8';
 
 const STATIC_PRECACHE = [
   '/',
