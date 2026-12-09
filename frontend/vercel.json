@@ -12,11 +12,18 @@
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
       ]
+    },
+    {
+      "source": "/downloads/(.*\\.apk)",
+      "headers": [
+        { "key": "Content-Type", "value": "application/vnd.android.package-archive" },
+        { "key": "Content-Disposition", "value": "attachment" }
+      ]
     }
   ],
   "rewrites": [
     {
-      "source": "/((?!assets/|icons/|sw\\.js$|sw-push\\.js$|manifest|favicon\\.svg$|icons\\.svg$|apple-touch-icon\\.png$).*)",
+      "source": "/((?!assets/|icons/|downloads/|sw\\.js$|sw-push\\.js$|manifest|favicon\\.svg$|icons\\.svg$|apple-touch-icon\\.png$).*)",
       "destination": "/index.html"
     }
   ]

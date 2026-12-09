@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { BellRing, BellOff, Volume2, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { BellRing, BellOff, Volume2, CheckCircle2, AlertCircle, Loader2, Smartphone } from 'lucide-react';
 import type { AppMode } from '../config/appMode';
 import {
   subscribePushState,
   enableBackgroundPush,
   disableBackgroundPush,
   sendTestBackgroundPush,
+  isNativeAlarmSupported,
+  getAndroidApkDownloadInfo,
   type PushClientState
 } from '../services/pushClient';
 import { startEmergencySiren, stopEmergencySiren } from '../services/soundService';
@@ -159,6 +161,17 @@ export const BackgroundPushButton: React.FC<BackgroundPushButtonProps> = ({ mode
             <p className="text-[11px] text-amber-300 bg-slate-950/70 border border-slate-800 rounded-lg p-2">
               {testFeedback || pushState.error}
             </p>
+          )}
+
+          {!isNativeAlarmSupported() && (
+            <a
+              href={getAndroidApkDownloadInfo(mode).url}
+              download={getAndroidApkDownloadInfo(mode).filename}
+              className="w-full py-2 px-2.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold flex items-center justify-center space-x-1.5"
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>Download {getAndroidApkDownloadInfo(mode).label}</span>
+            </a>
           )}
         </div>
       )}

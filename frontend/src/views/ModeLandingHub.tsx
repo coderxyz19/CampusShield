@@ -9,11 +9,14 @@ import {
   Radio,
   IdCard,
   LogOut,
-  UserCheck
+  UserCheck,
+  Smartphone,
+  Download
 } from 'lucide-react';
 import { useEmergency } from '../context/EmergencyContext';
 import { useAuth } from '../context/AuthContext';
 import { getModeForRole, type AppMode } from '../config/appMode';
+import { isNativeAlarmSupported } from '../services/pushClient';
 
 interface ModeLandingHubProps {
   onSelectMode: (mode: AppMode) => void;
@@ -259,6 +262,56 @@ export const ModeLandingHub: React.FC<ModeLandingHubProps> = ({
         </div>
         )}
       </div>
+
+      {/* Android Native Closed-App Alarm APK Downloads */}
+      {!isNativeAlarmSupported() && (
+        <div className="p-6 rounded-3xl bg-gradient-to-br from-emerald-950/50 via-slate-900 to-slate-900 border border-emerald-700/50 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-start space-x-3">
+              <div className="p-2.5 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 shrink-0">
+                <Smartphone className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-sm sm:text-base font-black text-white">
+                  Install Android Alarm APK (Rings Even When App Is Closed or Screen Locked)
+                </h3>
+                <p className="text-xs text-slate-300 mt-0.5">
+                  Browser PWAs cannot loop an alarm sound when completely closed. Install the native Android APK on
+                  helper/guard/student phones so SOS alerts ring on the Android Alarm channel and vibrate continuously
+                  until attended.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <a
+              href="/downloads/CampusShield-Security.apk"
+              download="CampusShield-Security.apk"
+              className="py-2.5 px-4 rounded-xl bg-red-600/20 hover:bg-red-600/30 border border-red-500/50 text-red-200 text-xs font-bold flex items-center justify-center space-x-2"
+            >
+              <Download className="w-4 h-4 text-red-400" />
+              <span>Security / Guard APK</span>
+            </a>
+            <a
+              href="/downloads/CampusShield-Student.apk"
+              download="CampusShield-Student.apk"
+              className="py-2.5 px-4 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/50 text-emerald-200 text-xs font-bold flex items-center justify-center space-x-2"
+            >
+              <Download className="w-4 h-4 text-emerald-400" />
+              <span>Student / Peer APK</span>
+            </a>
+            <a
+              href="/downloads/CampusShield-Admin.apk"
+              download="CampusShield-Admin.apk"
+              className="py-2.5 px-4 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/50 text-indigo-200 text-xs font-bold flex items-center justify-center space-x-2"
+            >
+              <Download className="w-4 h-4 text-indigo-400" />
+              <span>Admin APK</span>
+            </a>
+          </div>
+        </div>
+      )}
 
       {/* Hardware Simulator & Standalone Build Instructions Banner */}
       <div className="p-6 rounded-3xl bg-slate-900/60 border border-slate-800 space-y-4">

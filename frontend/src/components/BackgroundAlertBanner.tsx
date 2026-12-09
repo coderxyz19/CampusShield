@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { BellRing, X, Loader2, Share2, CheckCircle2 } from 'lucide-react';
+import { BellRing, X, Loader2, Share2, CheckCircle2, Smartphone } from 'lucide-react';
 import type { AppMode } from '../config/appMode';
 import { isIOS, isStandalone } from '../pwa';
 import {
   subscribePushState,
   enableBackgroundPush,
+  isNativeAlarmSupported,
+  getAndroidApkDownloadInfo,
   type PushClientState
 } from '../services/pushClient';
 
@@ -91,7 +93,18 @@ export const BackgroundAlertBanner: React.FC<BackgroundAlertBannerProps> = ({ mo
           </div>
         </div>
 
-        <div className="flex items-center space-x-2 shrink-0 self-end sm:self-center">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 self-end sm:self-center">
+          {!isNativeAlarmSupported() && !isIOS() && (
+            <a
+              href={getAndroidApkDownloadInfo(mode).url}
+              download={getAndroidApkDownloadInfo(mode).filename}
+              className="px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/50 text-emerald-300 font-bold text-xs flex items-center space-x-1.5"
+              title="Install native Android APK for loud closed-app & screen-locked alarm ringing"
+            >
+              <Smartphone className="w-4 h-4" />
+              <span>Android Alarm APK</span>
+            </a>
+          )}
           {!iosNeedsInstall && pushState.status !== 'denied' && (
             <button
               type="button"

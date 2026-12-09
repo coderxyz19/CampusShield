@@ -24,6 +24,25 @@ export function isNativeAlarmSupported(): boolean {
   return Boolean(getNativeCampusAlarm());
 }
 
+export function getAndroidApkDownloadInfo(mode: string): { filename: string; url: string; label: string } {
+  const clean = mode === 'admin' ? 'admin' : mode === 'security' ? 'security' : 'student';
+  const labels = {
+    admin: 'Admin APK',
+    security: 'Security / Guard APK',
+    student: 'Student / Peer APK'
+  };
+  const files = {
+    admin: 'CampusShield-Admin.apk',
+    security: 'CampusShield-Security.apk',
+    student: 'CampusShield-Student.apk'
+  };
+  return {
+    filename: files[clean],
+    url: `/downloads/${files[clean]}`,
+    label: labels[clean]
+  };
+}
+
 export type PushSubscriptionStatus =
   | 'checking'
   | 'unsupported'
