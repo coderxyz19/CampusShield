@@ -7,7 +7,7 @@
  * - Unified Campus Hub (/)
  */
 
-const CACHE_NAME = 'campus-shield-pwa-v6';
+const CACHE_NAME = 'campus-shield-pwa-v7';
 
 const STATIC_PRECACHE = [
   '/',
@@ -72,6 +72,7 @@ self.addEventListener('fetch', (event) => {
     request.method !== 'GET' ||
     url.pathname === '/sw.js' ||
     url.pathname === '/sw-push.js' ||
+    url.pathname.startsWith('/downloads/') ||
     url.pathname.startsWith('/socket.io') ||
     url.pathname.startsWith('/api/auth/') ||
     url.pathname.startsWith('/api/health') ||

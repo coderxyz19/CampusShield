@@ -70,6 +70,9 @@ public class CampusAlarmPlugin extends Plugin {
         ret.put("running", EmergencyMonitorService.isServiceRunning());
         ret.put("backendUrl", EmergencyMonitorService.getSavedBackendUrl(getContext()));
         ret.put("isNativeAndroid", true);
+        ret.put("lastPollOk", EmergencyMonitorService.isLastPollOk());
+        ret.put("lastPollAtMs", EmergencyMonitorService.getLastPollAtMs());
+        ret.put("lastPollError", EmergencyMonitorService.getLastPollError());
         call.resolve(ret);
     }
 }

@@ -12,10 +12,13 @@ import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
+import android.media.Ringtone;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
@@ -31,6 +34,7 @@ import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
@@ -64,10 +68,16 @@ public class EmergencyMonitorService extends Service {
     private static final int NOTIFICATION_ID = 7001;
 
     private static volatile boolean isRunning = false;
+    private static volatile boolean lastPollOk = false;
+    private static volatile long lastPollAtMs = 0L;
+    private static volatile String lastPollError = null;
 
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private ScheduledExecutorService scheduler;
     private MediaPlayer buzzerMediaPlayer;
+    private Ringtone fallbackRingtone;
     private AudioFocusRequest audioFocusRequest;
+    private Integer savedAlarmVolume = null;
     private PowerManager.WakeLock monitorWakeLock;
     private PowerManager.WakeLock alarmWakeLock;
 
@@ -78,6 +88,19 @@ public class EmergencyMonitorService extends Service {
 
     public static boolean isServiceRunning() {
         return isRunning;
+    }
+
+    public static boolean isLastPollOk() {
+        return lastPollOk;
+    }
+
+    public static long getLastPollAtMs() {
+        return lastPollAtMs;
+    }
+
+    @Nullable
+    public static String getLastPollError() {
+        return lastPollError;
     }
 
     public static String getSavedBackendUrl(Context context) {
@@ -204,9 +227,13 @@ public class EmergencyMonitorService extends Service {
 
             String backendUrl = getSavedBackendUrl(this);
             String responseJson = httpGet(backendUrl + "/api/incidents/active");
+            lastPollAtMs = System.currentTimeMillis();
             if (responseJson == null) {
+                lastPollOk = false;
                 return;
             }
+            lastPollOk = true;
+            lastPollError = null;
 
             JSONObject root = new JSONObject(responseJson);
             JSONArray incidents = root.optJSONArray("incidents");
@@ -223,9 +250,9 @@ public class EmergencyMonitorService extends Service {
             }
 
             if (activeIncident != null) {
-                String incidentId = activeIncident.optString("id", "ACTIVE");
-                String locationName = activeIncident.optString("location_name", "Campus Emergency");
-                String deviceId = activeIncident.optString("device_id", "SOS-MOBILE");
+                final String incidentId = activeIncident.optString("id", "ACTIVE");
+                final String locationName = activeIncident.optString("location_name", "Campus Emergency");
+                final String deviceId = activeIncident.optString("device_id", "SOS-MOBILE");
 
                 if (incidentId.equals(mutedIncidentId)) {
                     // User explicitly silenced local ring for this incident
@@ -248,6 +275,8 @@ public class EmergencyMonitorService extends Service {
                 }
             }
         } catch (Exception e) {
+            lastPollOk = false;
+            lastPollError = e.getMessage();
             Log.w(TAG, "Poll cycle warning: " + e.getMessage());
         }
     }
@@ -264,6 +293,7 @@ public class EmergencyMonitorService extends Service {
             conn.setRequestProperty("Accept", "application/json");
             int status = conn.getResponseCode();
             if (status < 200 || status >= 300) {
+                lastPollError = "HTTP " + status;
                 return null;
             }
             try (BufferedReader reader = new BufferedReader(
@@ -276,6 +306,7 @@ public class EmergencyMonitorService extends Service {
                 return sb.toString();
             }
         } catch (Exception e) {
+            lastPollError = e.getMessage();
             return null;
         } finally {
             if (conn != null) {
@@ -284,20 +315,37 @@ public class EmergencyMonitorService extends Service {
         }
     }
 
-    private synchronized void startBuzzerAndVibration(String incidentId, String locationName, String deviceId) {
+    private void startBuzzerAndVibration(final String incidentId, final String locationName, final String deviceId) {
         activeBuzzIncidentId = incidentId;
         isBuzzing = true;
 
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post(() -> startBuzzerAndVibrationOnMain(incidentId, locationName, deviceId));
+        } else {
+            startBuzzerAndVibrationOnMain(incidentId, locationName, deviceId);
+        }
+    }
+
+    private synchronized void startBuzzerAndVibrationOnMain(String incidentId, String locationName, String deviceId) {
+        if (!isBuzzing) return;
         acquireAlarmWakeLock();
         updateNotification(buildCriticalAlertNotification(incidentId, locationName, deviceId));
         startAlarmAudioTrack();
         startVibrationLoop();
     }
 
-    private synchronized void stopBuzzerAndVibration() {
+    private void stopBuzzerAndVibration() {
         isBuzzing = false;
         activeBuzzIncidentId = null;
 
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post(this::stopBuzzerAndVibrationOnMain);
+        } else {
+            stopBuzzerAndVibrationOnMain();
+        }
+    }
+
+    private synchronized void stopBuzzerAndVibrationOnMain() {
         if (buzzerMediaPlayer != null) {
             try {
                 if (buzzerMediaPlayer.isPlaying()) {
@@ -310,12 +358,29 @@ public class EmergencyMonitorService extends Service {
             buzzerMediaPlayer = null;
         }
 
-        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        if (am != null && audioFocusRequest != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (fallbackRingtone != null) {
             try {
-                am.abandonAudioFocusRequest(audioFocusRequest);
+                if (fallbackRingtone.isPlaying()) {
+                    fallbackRingtone.stop();
+                }
             } catch (Exception ignored) {}
-            audioFocusRequest = null;
+            fallbackRingtone = null;
+        }
+
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (am != null) {
+            if (savedAlarmVolume != null) {
+                try {
+                    am.setStreamVolume(AudioManager.STREAM_ALARM, savedAlarmVolume, 0);
+                } catch (Exception ignored) {}
+                savedAlarmVolume = null;
+            }
+            if (audioFocusRequest != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                try {
+                    am.abandonAudioFocusRequest(audioFocusRequest);
+                } catch (Exception ignored) {}
+                audioFocusRequest = null;
+            }
         }
 
         try {
@@ -387,7 +452,7 @@ public class EmergencyMonitorService extends Service {
     }
 
     private void startAlarmAudioTrack() {
-        if (buzzerMediaPlayer != null) {
+        if (buzzerMediaPlayer != null || fallbackRingtone != null) {
             return;
         }
 
@@ -397,43 +462,61 @@ public class EmergencyMonitorService extends Service {
             .build();
 
         AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        if (am != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                .setAudioAttributes(attrs)
-                .build();
-            am.requestAudioFocus(audioFocusRequest);
+        if (am != null) {
+            try {
+                int currentVol = am.getStreamVolume(AudioManager.STREAM_ALARM);
+                int maxVol = am.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+                if (currentVol == 0 && maxVol > 0) {
+                    savedAlarmVolume = currentVol;
+                    am.setStreamVolume(AudioManager.STREAM_ALARM, Math.max(1, (int) (maxVol * 0.85)), 0);
+                }
+            } catch (Exception ignored) {}
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                try {
+                    audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                        .setAudioAttributes(attrs)
+                        .build();
+                    am.requestAudioFocus(audioFocusRequest);
+                } catch (Exception ignored) {}
+            }
         }
 
         try {
             File wavFile = ensureBuzzerWavFile();
             MediaPlayer mp = new MediaPlayer();
             mp.setAudioAttributes(attrs);
-            mp.setDataSource(wavFile.getAbsolutePath());
+            try (FileInputStream fis = new FileInputStream(wavFile)) {
+                mp.setDataSource(fis.getFD());
+            }
             mp.setLooping(true);
             mp.setVolume(1.0f, 1.0f);
             mp.prepare();
             mp.start();
             buzzerMediaPlayer = mp;
+            return;
         } catch (Exception e) {
-            Log.w(TAG, "WAV MediaPlayer fallback to system alarm ringtone: " + e.getMessage());
-            try {
-                Uri alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-                if (alarmUri == null) {
-                    alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-                }
-                if (alarmUri != null) {
-                    MediaPlayer mp = new MediaPlayer();
-                    mp.setAudioAttributes(attrs);
-                    mp.setDataSource(getApplicationContext(), alarmUri);
-                    mp.setLooping(true);
-                    mp.setVolume(1.0f, 1.0f);
-                    mp.prepare();
-                    mp.start();
-                    buzzerMediaPlayer = mp;
-                }
-            } catch (Exception fallbackEx) {
-                Log.e(TAG, "Failed to start native alarm MediaPlayer", fallbackEx);
+            Log.w(TAG, "WAV MediaPlayer fallback to system Ringtone: " + e.getMessage());
+        }
+
+        try {
+            Uri alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+            if (alarmUri == null) {
+                alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
             }
+            if (alarmUri != null) {
+                Ringtone rt = RingtoneManager.getRingtone(getApplicationContext(), alarmUri);
+                if (rt != null) {
+                    rt.setAudioAttributes(attrs);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        rt.setLooping(true);
+                    }
+                    rt.play();
+                    fallbackRingtone = rt;
+                }
+            }
+        } catch (Exception fallbackEx) {
+            Log.e(TAG, "Failed to start native alarm Ringtone", fallbackEx);
         }
     }
 

@@ -7,7 +7,9 @@ import {
   disableBackgroundPush,
   sendTestBackgroundPush,
   isNativeAlarmSupported,
+  getNativeMonitorDiagnostics,
   getAndroidApkDownloadInfo,
+  type NativeMonitorStatus,
   type PushClientState
 } from '../services/pushClient';
 import { startEmergencySiren, stopEmergencySiren } from '../services/soundService';
@@ -25,10 +27,16 @@ export const BackgroundPushButton: React.FC<BackgroundPushButtonProps> = ({ mode
   });
   const [showMenu, setShowMenu] = useState(false);
   const [testFeedback, setTestFeedback] = useState<string | null>(null);
+  const [nativeDiagnostics, setNativeDiagnostics] = useState<NativeMonitorStatus | null>(null);
 
   useEffect(() => {
     return subscribePushState(setPushState);
   }, []);
+
+  useEffect(() => {
+    if (!showMenu || !isNativeAlarmSupported()) return;
+    void getNativeMonitorDiagnostics().then(setNativeDiagnostics);
+  }, [showMenu]);
 
   if (pushState.status === 'unsupported' || pushState.status === 'checking') {
     return null;
@@ -126,12 +134,27 @@ export const BackgroundPushButton: React.FC<BackgroundPushButtonProps> = ({ mode
               <div className="p-2 rounded-lg bg-emerald-950/40 border border-emerald-800/60 text-[11px] text-emerald-200 flex items-start space-x-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  High-priority Web Push is active. This device will receive alert sound & vibration even if this tab or PWA is closed.
+                  {isNativeAlarmSupported()
+                    ? 'Native Android Alarm Service is active. Rings continuously on the Alarm channel & vibrates even when app is closed.'
+                    : 'Web Push notifications are active. For continuous alarm ringing when the browser is closed, install the Android APK below.'}
                 </span>
               </div>
 
+              {isNativeAlarmSupported() && nativeDiagnostics && (
+                <div className="p-2 rounded-lg bg-slate-950/80 border border-slate-800 text-[10px] font-mono text-slate-300 space-y-0.5">
+                  <div>
+                    Service: <strong className={nativeDiagnostics.running ? 'text-emerald-400' : 'text-amber-400'}>{nativeDiagnostics.running ? 'RUNNING' : 'STOPPED'}</strong>
+                    {' • '}
+                    Poll: <strong className={nativeDiagnostics.lastPollOk ? 'text-emerald-400' : 'text-amber-300'}>{nativeDiagnostics.lastPollOk ? 'OK' : nativeDiagnostics.lastPollError || 'WAITING'}</strong>
+                  </div>
+                  <div className="truncate text-slate-400">{nativeDiagnostics.backendUrl}</div>
+                </div>
+              )}
+
               <p className="text-[10px] text-slate-400 leading-relaxed">
-                Tip: Make sure device notification volume & vibration are turned up. Tapping an emergency notification opens CampusShield and plays the full siren loop.
+                {isNativeAlarmSupported()
+                  ? 'Keep Alarm volume up and set Battery to Unrestricted in Android App Info if needed.'
+                  : 'Keep notification volume up in browser; open/minimized tabs play the continuous buzzer WAV.'}
               </p>
 
               <div className="flex items-center space-x-2 pt-1">

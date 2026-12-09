@@ -1,12 +1,21 @@
 import { getApiBaseUrl, isStandaloneMode, resolveBackendUrl } from './api';
 import { startEmergencySiren, stopEmergencySiren, unlockEmergencyAudio } from './soundService';
 
+export interface NativeMonitorStatus {
+  running: boolean;
+  backendUrl: string;
+  isNativeAndroid: boolean;
+  lastPollOk?: boolean;
+  lastPollAtMs?: number;
+  lastPollError?: string | null;
+}
+
 interface NativeCampusAlarmPlugin {
   startMonitoring(options: { backendUrl: string }): Promise<{ started: boolean; backendUrl: string }>;
   stopMonitoring(): Promise<{ stopped: boolean }>;
   silenceCurrentAlarm(): Promise<{ silenced: boolean }>;
   triggerTestRing(): Promise<{ triggered: boolean }>;
-  getStatus(): Promise<{ running: boolean; backendUrl: string; isNativeAndroid: boolean }>;
+  getStatus(): Promise<NativeMonitorStatus>;
 }
 
 function getNativeCampusAlarm(): NativeCampusAlarmPlugin | null {
@@ -22,6 +31,16 @@ function getNativeCampusAlarm(): NativeCampusAlarmPlugin | null {
 
 export function isNativeAlarmSupported(): boolean {
   return Boolean(getNativeCampusAlarm());
+}
+
+export async function getNativeMonitorDiagnostics(): Promise<NativeMonitorStatus | null> {
+  const nativeAlarm = getNativeCampusAlarm();
+  if (!nativeAlarm) return null;
+  try {
+    return await nativeAlarm.getStatus();
+  } catch {
+    return null;
+  }
 }
 
 export function getAndroidApkDownloadInfo(mode: string): { filename: string; url: string; label: string } {
