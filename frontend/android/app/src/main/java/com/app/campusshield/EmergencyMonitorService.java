@@ -17,6 +17,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
+import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
@@ -59,7 +60,7 @@ public class EmergencyMonitorService extends Service {
     public static final String EXTRA_BACKEND_URL = "backendUrl";
 
     private static final String CHANNEL_MONITOR_ID = "campusshield_monitor_bg_v1";
-    private static final String CHANNEL_ALARM_ID = "campusshield_sos_alarm_v1";
+    private static final String CHANNEL_ALARM_ID = "campusshield_sos_alarm_v2";
     private static final int NOTIFICATION_ID = 7001;
 
     private static volatile boolean isRunning = false;
@@ -67,6 +68,7 @@ public class EmergencyMonitorService extends Service {
     private ScheduledExecutorService scheduler;
     private MediaPlayer buzzerMediaPlayer;
     private AudioFocusRequest audioFocusRequest;
+    private PowerManager.WakeLock monitorWakeLock;
     private PowerManager.WakeLock alarmWakeLock;
 
     private volatile boolean isBuzzing = false;
@@ -171,6 +173,7 @@ public class EmergencyMonitorService extends Service {
     }
 
     private void ensureSchedulerRunning() {
+        acquireMonitorWakeLock();
         if (scheduler != null && !scheduler.isShutdown()) {
             return;
         }
@@ -183,6 +186,7 @@ public class EmergencyMonitorService extends Service {
             scheduler.shutdownNow();
             scheduler = null;
         }
+        releaseMonitorWakeLock();
     }
 
     private void pollActiveEmergenciesSafely() {
@@ -255,8 +259,8 @@ public class EmergencyMonitorService extends Service {
             URL url = new URL(urlStr);
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
-            conn.setConnectTimeout(5000);
-            conn.setReadTimeout(5000);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(15000);
             conn.setRequestProperty("Accept", "application/json");
             int status = conn.getResponseCode();
             if (status < 200 || status >= 300) {
@@ -440,7 +444,12 @@ public class EmergencyMonitorService extends Service {
                 return;
             }
             long[] pattern = new long[]{0, 800, 250, 800, 250};
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                VibrationAttributes vibAttrs = new VibrationAttributes.Builder()
+                    .setUsage(VibrationAttributes.USAGE_ALARM)
+                    .build();
+                vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0), vibAttrs);
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 AudioAttributes vibAttrs = new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ALARM)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -461,6 +470,28 @@ public class EmergencyMonitorService extends Service {
             return vm != null ? vm.getDefaultVibrator() : null;
         }
         return (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+    }
+
+    private void acquireMonitorWakeLock() {
+        try {
+            if (monitorWakeLock == null) {
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    monitorWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CampusShield:MonitorLoop");
+                }
+            }
+            if (monitorWakeLock != null && !monitorWakeLock.isHeld()) {
+                monitorWakeLock.acquire();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void releaseMonitorWakeLock() {
+        try {
+            if (monitorWakeLock != null && monitorWakeLock.isHeld()) {
+                monitorWakeLock.release();
+            }
+        } catch (Exception ignored) {}
     }
 
     private void acquireAlarmWakeLock() {
@@ -507,6 +538,18 @@ public class EmergencyMonitorService extends Service {
         );
         alarmChannel.setDescription("Loud emergency alert notifications and buzzer alarm.");
         alarmChannel.enableVibration(true);
+        alarmChannel.setVibrationPattern(new long[]{0, 800, 250, 800, 250, 800});
+        Uri alarmSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+        if (alarmSoundUri == null) {
+            alarmSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+        }
+        if (alarmSoundUri != null) {
+            AudioAttributes alarmAttrs = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build();
+            alarmChannel.setSound(alarmSoundUri, alarmAttrs);
+        }
         alarmChannel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         alarmChannel.setBypassDnd(true);
         nm.createNotificationChannel(alarmChannel);

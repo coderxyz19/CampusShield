@@ -1,6 +1,20 @@
 /* eslint-disable no-restricted-globals */
 // CampusShield Background Push & Notification Handler (imported by Workbox SW)
 
+async function closeNotificationsForIncident(incidentId, baseTag) {
+  const all = await self.registration.getNotifications();
+  for (const n of all) {
+    const matchesIncident = incidentId && n.data && n.data.incidentId === incidentId;
+    const matchesTag =
+      baseTag &&
+      typeof n.tag === 'string' &&
+      (n.tag === baseTag || n.tag.startsWith(`${baseTag}-`));
+    if (matchesIncident || matchesTag) {
+      n.close();
+    }
+  }
+}
+
 self.addEventListener('push', (event) => {
   let data = {
     type: 'EMERGENCY_ALERT',
@@ -12,7 +26,7 @@ self.addEventListener('push', (event) => {
     requireInteraction: true,
     renotify: true,
     silent: false,
-    vibrate: [800, 200, 800, 200, 800, 200, 1000],
+    vibrate: [1000, 250, 1000, 250, 1000, 250, 1000],
     url: '/?sos=active'
   };
 
@@ -34,10 +48,10 @@ self.addEventListener('push', (event) => {
       includeUncontrolled: true
     });
 
+    const baseTag = data.tag || (data.incidentId ? `campus-sos-${data.incidentId}` : 'campus-emergency-alert');
+
     if (data.type === 'EMERGENCY_RESOLVED' || data.type === 'EMERGENCY_ATTENDED') {
-      const targetTag = data.tag || (data.incidentId ? `campus-sos-${data.incidentId}` : 'campus-emergency-alert');
-      const existing = await self.registration.getNotifications({ tag: targetTag });
-      existing.forEach((n) => n.close());
+      await closeNotificationsForIncident(data.incidentId, baseTag);
 
       const msgType = data.type === 'EMERGENCY_ATTENDED' ? 'PUSH_EMERGENCY_ATTENDED' : 'PUSH_EMERGENCY_RESOLVED';
       for (const client of windowClients) {
@@ -50,7 +64,7 @@ self.addEventListener('push', (event) => {
           body: data.body || 'Campus emergency is being attended to.',
           icon: data.icon || '/icons/student-icon-192.png',
           badge: data.badge || '/icons/icon-192.png',
-          tag: targetTag,
+          tag: `${baseTag}-done`,
           renotify: false,
           requireInteraction: false,
           silent: true,
@@ -68,12 +82,16 @@ self.addEventListener('push', (event) => {
       client.postMessage({ type: 'PUSH_EMERGENCY_ALERT', payload: data });
     }
 
+    // Close previous alert for the same incident and rotate tag so Android OS plays sound + vibration cleanly on every pulse
+    await closeNotificationsForIncident(data.incidentId, baseTag);
+    const freshTag = `${baseTag}-${Date.now()}`;
+
     const options = {
       body: data.body,
       icon: data.icon || '/icons/security-icon-192.png',
       badge: data.badge || '/icons/icon-192.png',
-      vibrate: Array.isArray(data.vibrate) ? data.vibrate : [800, 200, 800, 200, 800, 200, 1000],
-      tag: data.tag || 'campus-emergency-alert',
+      vibrate: Array.isArray(data.vibrate) ? data.vibrate : [1000, 250, 1000, 250, 1000, 250, 1000],
+      tag: freshTag,
       requireInteraction: data.requireInteraction !== false,
       renotify: data.renotify !== false,
       silent: Boolean(data.silent),
