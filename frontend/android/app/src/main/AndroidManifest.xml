@@ -39,6 +39,11 @@
             android:exported="false" />
 
         <receiver
+            android:name="com.app.campusshield.EmergencyWatchdogReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <receiver
             android:name="com.app.campusshield.BootReceiver"
             android:enabled="true"
             android:exported="false">

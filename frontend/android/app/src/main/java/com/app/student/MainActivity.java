@@ -27,21 +27,22 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CampusAlarmPlugin.class);
         super.onCreate(savedInstanceState);
 
+        // Start persistent native emergency monitor so closed-app buzzer rings on active SOS
+        EmergencyMonitorService.startServiceCompat(getApplicationContext(), null);
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
                     != PackageManager.PERMISSION_GRANTED) {
+                // Ask notification permission first; request battery exemption in onRequestPermissionsResult so dialogs don't collide
                 ActivityCompat.requestPermissions(
                     this,
                     new String[]{Manifest.permission.POST_NOTIFICATIONS},
                     REQ_NOTIF_PERMISSION
                 );
+                return;
             }
         }
 
-        // Start persistent native emergency monitor so closed-app buzzer rings on active SOS
-        EmergencyMonitorService.startServiceCompat(getApplicationContext(), null);
-
-        // Prompt once to exempt CampusShield from Android Doze/Battery sleep on helper devices
         requestBatteryExemptionIfNeeded();
     }
 
@@ -50,6 +51,7 @@ public class MainActivity extends BridgeActivity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_NOTIF_PERMISSION) {
             EmergencyMonitorService.startServiceCompat(getApplicationContext(), null);
+            requestBatteryExemptionIfNeeded();
         }
     }
 

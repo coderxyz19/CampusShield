@@ -8,6 +8,9 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ServiceInfo;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.ServiceCompat;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
@@ -27,7 +30,6 @@ import android.os.VibratorManager;
 import android.util.Log;
 
 import androidx.annotation.Nullable;
-import androidx.core.app.NotificationCompat;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -148,6 +150,7 @@ public class EmergencyMonitorService extends Service {
                 .edit()
                 .putBoolean(KEY_MONITORING_ENABLED, false)
                 .apply();
+            EmergencyWatchdogReceiver.cancel(getApplicationContext());
             stopBuzzerAndVibration();
             stopScheduler();
             isRunning = false;
@@ -186,12 +189,17 @@ public class EmergencyMonitorService extends Service {
 
         ensureMonitorForeground();
         ensureSchedulerRunning();
+        EmergencyWatchdogReceiver.scheduleRestart(getApplicationContext(), 30_000L);
         return START_STICKY;
     }
 
     private void ensureMonitorForeground() {
         if (!isBuzzing) {
-            startForeground(NOTIFICATION_ID, buildMonitoringNotification());
+            int fgsType = 0;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC | ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+            }
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, buildMonitoringNotification(), fgsType);
         }
     }
 
@@ -711,11 +719,14 @@ public class EmergencyMonitorService extends Service {
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        // Re-schedule immediately if user swipes task closed while monitoring is enabled
+        // Schedule AlarmManager watchdog + immediate restart so swiping task closed never stops monitoring
         boolean enabled = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
             .getBoolean(KEY_MONITORING_ENABLED, true);
         if (enabled) {
-            startServiceCompat(getApplicationContext(), null);
+            EmergencyWatchdogReceiver.scheduleRestart(getApplicationContext(), 1500L);
+            try {
+                startServiceCompat(getApplicationContext(), null);
+            } catch (Exception ignored) {}
         }
         super.onTaskRemoved(rootIntent);
     }
@@ -725,6 +736,11 @@ public class EmergencyMonitorService extends Service {
         stopBuzzerAndVibration();
         stopScheduler();
         isRunning = false;
+        boolean enabled = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getBoolean(KEY_MONITORING_ENABLED, true);
+        if (enabled) {
+            EmergencyWatchdogReceiver.scheduleRestart(getApplicationContext(), 2000L);
+        }
         super.onDestroy();
     }
 
